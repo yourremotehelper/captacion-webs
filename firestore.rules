@@ -2,10 +2,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Cambia el correo por el de tu cuenta de Google.
+    // Solo las cuentas de Paula
     function esPaula() {
       return request.auth != null
-        && request.auth.token.email == 'TU_CORREO@ejemplo.com';
+        && request.auth.token.email in ['your.remote.helper@gmail.com', 'pyecustomsshop@gmail.com'];
     }
 
     match /usuarios/{uid}/negocios/{negocioId} {

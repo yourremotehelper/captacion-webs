@@ -17,7 +17,7 @@ Panel para llevar la venta de webs a negocios sin web o con la web anticuada: de
 | Acceso | Firebase Authentication con tu cuenta de Google |
 | Datos | Firestore, en `usuarios/{uid}/negocios/{id}` y `usuarios/{uid}/ajustes/general` |
 
-Tiene su propio proyecto de Firebase, separado del de la herramienta de expedientes.
+Tiene su propio proyecto de Firebase (`captacion-webs-547f8`, en la cuenta pyecustomsshop@gmail.com), separado del de la herramienta de expedientes. Pueden entrar tus dos cuentas de Google (your.remote.helper y pyecustomsshop), pero cada una ve sus propios datos: usa siempre la misma.
 
 ## Puesta en marcha (una sola vez)
 

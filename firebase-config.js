@@ -1,10 +1,10 @@
-// Configuración de la app web de Firebase (proyecto expedientes-thp, compartido con la herramienta de expedientes).
+// Configuración de la app web de Firebase (proyecto captacion-webs-547f8, cuenta pyecustomsshop).
 // Estos valores no son secretos: la protección real está en las reglas de Firestore.
 export const firebaseConfig = {
-  apiKey: "AIzaSyBPIKC6xpZNYNicF9-GGphfPx4sQMOclhY",
-  authDomain: "expedientes-thp.firebaseapp.com",
-  projectId: "expedientes-thp",
-  storageBucket: "expedientes-thp.firebasestorage.app",
-  messagingSenderId: "403409655920",
-  appId: "1:403409655920:web:b7abf7c0a6ff229c7d3cb5"
+  apiKey: "AIzaSyAMwIqkuAFGdLz2dxy4qaoZCl0nC_wOXjE",
+  authDomain: "captacion-webs-547f8.firebaseapp.com",
+  projectId: "captacion-webs-547f8",
+  storageBucket: "captacion-webs-547f8.firebasestorage.app",
+  messagingSenderId: "955496398578",
+  appId: "1:955496398578:web:3eb90e589845c4c18d1a6b"
 };
