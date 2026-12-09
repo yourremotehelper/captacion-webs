@@ -80,9 +80,9 @@ function secServicios(c, titulo){
     <ul class="serv-list">${c.serv.map(s => `<li><h3>${esc(s.t)}</h3>${s.x ? `<p>${esc(s.x)}</p>` : ''}</li>`).join('')}</ul>
   </div></section>`;
 }
-function secTrabajos(c, titulo, placeholder){
+function secTrabajos(c, titulo, placeholder, completa){
   // la primera foto ya sale en la portada: si hay suficientes, no se repite en la galería
-  const lista = c.fotos.length >= 4 ? c.fotos.slice(1) : c.fotos;
+  const lista = !completa && c.fotos.length >= 4 ? c.fotos.slice(1) : c.fotos;
   const fotos = lista.length ? lista : null;
   return `<section class="sec trabajos" id="trabajos"><div class="in">
     <h2>${esc(titulo || 'Trabajos recientes')}</h2>
@@ -377,6 +377,7 @@ h1,h2,h3,.marca{font-family:"Barlow Condensed",Barlow,sans-serif}
 
 /* ---------- Estilo: Presupuesto ---------- */
 const presupuesto = {
+  trabajos: (c, t, ph) => secTrabajos(c, t, ph, true),
   fonts: 'family=Instrument+Sans:wdth,wght@75..100,400..700',
   titulos: { servicios: 'Partidas que hacemos', trabajos: 'Obras terminadas' },
   css: `
@@ -713,8 +714,10 @@ body{font-family:"Inter Tight",system-ui,sans-serif;background:#fff;color:var(--
     </div></section>`;
   },
   trabajos(c, titulo, placeholder){
+    // las cinco primeras ya salen en el mosaico de portada
+    if (c.fotos.length >= 8) return secTrabajos({ ...c, fotos: c.fotos.slice(5) }, titulo, placeholder, true).replace(/<figure class="grande">/, '<figure>');
     const html = secTrabajos(c, titulo, placeholder);
-    return c.fotos.length > 5 ? html.replace(/<figure class="grande">/, '<figure>') : html;
+    return html.replace(/<figure class="grande">/, '<figure>');
   },
   placeholder: '<div style="aspect-ratio:4/3;background:#E4E6EB"></div>'
 };
