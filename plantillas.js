@@ -37,7 +37,7 @@ const telFmt = p => { const d = String(p || '').replace(/\D/g, '').replace(/^34(
 function contenido(d){
   const serv = SERVICIOS.filter(([id]) => (d.servicios || []).includes(id)).map(([, t, x]) => ({ t, x }));
   String(d.serviciosExtra || '').split('\n').map(s => s.trim()).filter(Boolean).forEach(line => {
-    const [t, ...rest] = line.split(':'); serv.push({ t: t.trim(), x: rest.join(':').trim() });
+    const [t, ...rest] = line.split(':'); const x = rest.join(':').trim(); serv.push({ t: t.trim(), x: x.charAt(0).toUpperCase() + x.slice(1) });
   });
   const zonas = String(d.zonas || '').split(/[,\n]/).map(s => s.trim()).filter(Boolean);
   const wa = digits(d.whatsapp || d.telefono);
