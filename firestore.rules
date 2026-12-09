@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // El mismo correo que ya tienes puesto en las reglas de la herramienta de expedientes.
+    function esPaula() {
+      return request.auth != null
+        && request.auth.token.email == 'TU_CORREO@ejemplo.com';
+    }
+
+    // Herramienta de expedientes (ya existía)
+    match /usuarios/{uid}/expedientes/{expId} {
+      allow read, write: if esPaula() && request.auth.uid == uid;
+    }
+
+    // Captación de webs (nuevo)
+    match /usuarios/{uid}/negocios/{negocioId} {
+      allow read, write: if esPaula() && request.auth.uid == uid;
+    }
+    match /usuarios/{uid}/ajustes/{ajusteId} {
+      allow read, write: if esPaula() && request.auth.uid == uid;
+    }
+
+    // Todo lo demás, cerrado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
