@@ -30,7 +30,7 @@ Abre la web añadiendo `#local` al final de la dirección: funciona con datos gu
 
 ## Generador de webs
 
-`generador.html` crea la web de cada negocio con una de las tres plantillas de reformas (Plano, Azulejo, Antes y después).
+`generador.html` crea la web de cada negocio con una de las diez plantillas de reformas: Plano, Azulejo, Antes y después, Presupuesto, Mármol, Muestrario, Taller, Mosaico, Placa y Exprés.
 
 - Se abre desde la ficha del negocio ("Crear su web" o "Preparar la demo") o desde el enlace "Generador" del panel.
 - Rellenas los datos, subes fotos y ves la vista previa en escritorio y móvil.

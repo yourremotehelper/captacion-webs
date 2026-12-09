@@ -14,10 +14,10 @@
 .gen .brand{text-decoration:none;color:var(--ink)}
 .gen .brand small{text-decoration:underline}
 .gen-form textarea{min-height:80px}
-.estilos{display:grid;gap:8px;padding-bottom:14px}
+.estilos{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:14px}
 .estilo{display:block;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;cursor:pointer}
 .estilo b{display:block;font-size:14.5px}
-.estilo span{font-size:12.5px;color:var(--ink-2)}
+.estilo span{font-size:12px;line-height:1.35;color:var(--ink-2);display:block;margin-top:2px}
 .estilo[aria-pressed="true"]{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--surface))}
 .servs{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding-bottom:10px}
 .servs label{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
