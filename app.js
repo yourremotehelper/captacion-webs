@@ -406,6 +406,64 @@ function openWhatsApp(it, key){
   });
 }
 
+
+/* ---------- Importar ---------- */
+function parseCSV(text){
+  const rows = []; let row = [], cell = '', q = false;
+  const sep = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if (q){ if (ch === '"' && text[i+1] === '"'){ cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === sep){ row.push(cell); cell = ''; }
+    else if (ch === '\n'){ row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch !== '\r') cell += ch;
+  }
+  if (cell || row.length){ row.push(cell); rows.push(row); }
+  const head = (rows.shift() || []).map(h => norm(h));
+  return rows.filter(r => r.some(c => c.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || '').trim()])));
+}
+function toItemData(o){
+  const g = (...keys) => { for (const k of keys){ const v = o[k] ?? o[norm(k)]; if (v) return String(v).trim(); } return ''; };
+  const web = norm(g('webEstado','web estado','situacion web'));
+  return {
+    nombre: g('nombre','negocio','name'), telefono: g('telefono','teléfono','phone','movil'), contacto: g('contacto'),
+    ciudad: g('ciudad','localidad','city'), provincia: g('provincia','prov'), sector: g('sector') || Store.settings.sector,
+    maps: g('maps','google maps','ficha'), web: g('web','url web'), webEstado: web.startsWith('antic') ? 'anticuada' : 'sin',
+    instagram: g('instagram','redes'), email: g('email','correo'), valoracion: g('valoracion','valoración','reseñas','resenas'),
+    notas: g('notas','nota')
+  };
+}
+function openImport(){
+  openDialog(`<div class="dlg-head"><h2>Importar negocios</h2><p>Sube un archivo CSV o JSON con una lista de negocios. Los que ya estén en el panel se saltan.</p></div>
+    <div class="dlg-body">
+      <div class="f"><label for="impFile">Archivo</label><input id="impFile" type="file" accept=".csv,.json,text/csv,application/json"></div>
+      <p class="hint" style="margin-top:10px">Columnas que reconoce: nombre, telefono, ciudad, provincia, sector, maps, web, webEstado (sin / anticuada), valoracion, notas.</p>
+      <div id="impPrev"></div>
+    </div>
+    <div class="dlg-foot"><button class="btn" data-close>Cancelar</button><button class="btn primary" id="impOk" disabled>Importar</button></div>`, d => {
+    let list = [];
+    $('#impFile', d).onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      const text = await f.text();
+      try{
+        const raw = /\.json$/i.test(f.name) || text.trim().startsWith('[') ? JSON.parse(text) : parseCSV(text);
+        const all = raw.map(toItemData).filter(x => x.nombre);
+        const seen = [];
+        list = all.filter(x => { const dup = findDuplicate(x) || seen.find(s => phoneDigits(s.telefono) && phoneDigits(s.telefono) === phoneDigits(x.telefono)); if (!dup) seen.push(x); return !dup; });
+        $('#impPrev', d).innerHTML = `<div class="${list.length ? 'next' : 'dup'}" style="margin-top:14px"><div><b>${list.length} negocios nuevos</b><p>${all.length - list.length ? `${all.length - list.length} ya estaban en el panel y se saltan.` : 'Ninguno estaba ya en el panel.'}</p></div></div>
+          <ul class="log" style="margin-top:10px">${list.slice(0, 50).map(x => `<li><span>${esc(x.nombre)}</span><span class="hint">${esc([x.ciudad, x.telefono].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>`;
+        $('#impOk', d).disabled = !list.length;
+      }catch(err){ $('#impPrev', d).innerHTML = `<p class="err">No se ha podido leer el archivo: ${esc(err.message)}</p>`; }
+    };
+    $('#impOk', d).onclick = async () => {
+      $('#impOk', d).disabled = true;
+      for (const x of list){ const it = newItem(x); log(it, 'Importado'); await Store.save(it); }
+      closeDialog(); view.tab = 'board'; view.id = null; render(); toast(`${list.length} negocios importados`);
+    };
+  });
+}
+
 /* ---------- Ficha ---------- */
 function openDetail(id){ view.id = id; render(); window.scrollTo(0, 0); }
 
@@ -674,6 +732,7 @@ function onUser(user){
 
 /* ---------- Arranque ---------- */
 $('#newBtn').onclick = openNew;
+$('#importBtn').onclick = openImport;
 $('#homeBtn').onclick = () => { view.tab = 'board'; view.id = null; render(); };
 $$('.tabs button').forEach(b => b.onclick = () => { view.tab = b.dataset.tab; view.id = null; render(); });
 $('#search').oninput = e => { view.q = e.target.value; renderBoard(); };
