@@ -10,7 +10,7 @@ const STAGES = [
   { id:'contactado', name:'Mensaje enviado',      hint:'Esperando respuesta',
     next:'Espera su respuesta. Si dice que sí, pásalo a "Quiere ver la demo". Si en 7 días no contesta o dice que no, descártalo: no se insiste.' },
   { id:'interesado', name:'Quiere ver la demo',   hint:'Ha dicho que sí: toca preparar la demo',
-    next:'Prepara la demo con la plantilla (sus datos, fotos y servicios de Google), guarda aquí el enlace y envíasela.' },
+    next:'Prepara la demo en el generador con sus datos, fotos y servicios de Google. Al publicarla, el enlace se guarda solo en esta ficha.' },
   { id:'demo',       name:'Demo enviada',         hint:'Dudas, cambios y precio',
     next:'Resuelve sus dudas y apunta en "Acuerdos" todo lo que pida o se acuerde. Un único recordatorio amable si en unos días no dice nada.' },
   { id:'vendida',    name:'Vendida · en marcha',  hint:'Montando la web definitiva',
@@ -472,7 +472,7 @@ function stageActions(it){
   switch (it.etapa){
     case 'detectado': return b('wa-inicial', 'Escribir mensaje inicial', true) + b('discard', 'Descartar');
     case 'contactado': return b('to-interesado', 'Ha dicho que sí', true) + b('discard', 'No responde / no le interesa');
-    case 'interesado': return b('wa-demo', 'Enviar la demo', true) + `<span class="hint">Primero guarda el enlace de la demo más abajo.</span>`;
+    case 'interesado': return `<a class="btn" href="generador.html?negocio=${it.id}">Preparar la demo</a>` + b('wa-demo', 'Enviar la demo', true);
     case 'demo': return b('to-vendida', 'La ha comprado', true) + b('wa-recordatorio', 'Recordatorio (una vez)') + b('discard', 'No la quiere');
     case 'vendida': return b('wa-vendida', 'Pedir el material') + b('wa-entrega', 'Mensaje de entrega', true);
     case 'entregada': return it.mantenimiento ? '' : b('maint-on', 'Ha contratado mantenimiento');
@@ -488,6 +488,7 @@ function renderDetail(it){
   const showSale = ['interesado','demo','vendida','entregada'].includes(it.etapa) || it.demoUrl;
   const progress = Math.round((ORDER.indexOf(it.etapa) + 1) / (ORDER.length - 1) * 100);
   const links = [
+    `<a class="btn small" href="generador.html?negocio=${it.id}">${it.sitio ? 'Editar su web' : 'Crear su web'}</a>`,
     it.maps && `<a class="btn small" href="${esc(it.maps)}" target="_blank" rel="noopener">Ficha de Google</a>`,
     it.web && `<a class="btn small" href="${esc(it.web)}" target="_blank" rel="noopener">Su web actual</a>`,
     it.instagram && /^https?:/.test(it.instagram) && `<a class="btn small" href="${esc(it.instagram)}" target="_blank" rel="noopener">Redes</a>`,

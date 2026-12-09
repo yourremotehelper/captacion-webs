@@ -27,3 +27,19 @@ Tiene su propio proyecto de Firebase (`captacion-webs-547f8`, en la cuenta pyecu
 ## Probar sin Firebase
 
 Abre la web añadiendo `#local` al final de la dirección: funciona con datos guardados solo en ese navegador, para hacer pruebas.
+
+## Generador de webs
+
+`generador.html` crea la web de cada negocio con una de las tres plantillas de reformas (Plano, Azulejo, Antes y después).
+
+- Se abre desde la ficha del negocio ("Crear su web" o "Preparar la demo") o desde el enlace "Generador" del panel.
+- Rellenas los datos, subes fotos y ves la vista previa en escritorio y móvil.
+- **Publicar demo** la sube al repositorio `webs` y la deja en `https://yourremotehelper.github.io/webs/nombre-del-negocio/`. El enlace se guarda solo en la ficha.
+- **Versión final** quita el aviso de propuesta y deja que Google la indexe.
+- **Descargar HTML** te da el archivo para subirlo a otro hosting.
+
+### Puesta en marcha de la publicación (una vez)
+
+1. Repositorio `webs`: hazlo público y activa GitHub Pages (rama `main`, carpeta raíz).
+2. Crea un token en GitHub > Settings > Developer settings > Personal access tokens > Fine-grained tokens, con acceso solo al repositorio `webs` y permiso **Contents: Read and write**.
+3. En el generador, pulsa **Configurar GitHub** y pégalo. Se guarda solo en ese navegador.
