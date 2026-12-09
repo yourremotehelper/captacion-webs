@@ -17,11 +17,11 @@ Panel para llevar la venta de webs a negocios sin web o con la web anticuada: de
 | Acceso | Firebase Authentication con tu cuenta de Google |
 | Datos | Firestore, en `usuarios/{uid}/negocios/{id}` y `usuarios/{uid}/ajustes/general` |
 
-Usa el mismo proyecto de Firebase que la herramienta de expedientes (`expedientes-thp`), así que el acceso con Google y el dominio `yourremotehelper.github.io` ya están configurados. Los datos van en colecciones distintas, no se mezclan.
+Tiene su propio proyecto de Firebase, separado del de la herramienta de expedientes.
 
 ## Puesta en marcha (una sola vez)
 
-1. **Reglas de Firestore:** en la consola de Firebase (proyecto expedientes-thp) > Firestore Database > Reglas, añade los dos bloques marcados como "Captación de webs (nuevo)" de `firestore.rules` y pulsa Publicar. No cambies el resto.
+1. **Firebase:** crea un proyecto, activa Authentication con Google, añade `yourremotehelper.github.io` en los dominios autorizados, crea la base de datos de Firestore y pega `firestore.rules` (con tu correo) en Reglas. Copia la configuración de la app web en `firebase-config.js`.
 2. **GitHub Pages:** en el repositorio, Settings > Pages > Branch `main`, carpeta `/ (root)` > Save. Si el repositorio es privado, antes hay que hacerlo público (Settings > General > Danger Zone > Change visibility), porque Pages gratis solo funciona con repositorios públicos. Los datos no quedan a la vista: solo tu cuenta puede leerlos.
 
 ## Probar sin Firebase
