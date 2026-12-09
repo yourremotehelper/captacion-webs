@@ -73,7 +73,9 @@ function secServicios(c, titulo){
   </div></section>`;
 }
 function secTrabajos(c, titulo, placeholder){
-  const fotos = c.fotos.length ? c.fotos : null;
+  // la primera foto ya sale en la portada: si hay suficientes, no se repite en la galería
+  const lista = c.fotos.length >= 4 ? c.fotos.slice(1) : c.fotos;
+  const fotos = lista.length ? lista : null;
   return `<section class="sec trabajos" id="trabajos"><div class="in">
     <h2>${esc(titulo || 'Trabajos recientes')}</h2>
     ${fotos ? `<div class="galeria">${fotos.map((f, i) => `<figure class="${i === 0 && fotos.length > 2 ? 'grande' : ''}"><img src="${esc(f.src)}" alt="${esc(f.pie || 'Trabajo de ' + c.nombre)}" loading="lazy">${f.pie ? `<figcaption>${esc(f.pie)}</figcaption>` : ''}</figure>`).join('')}</div>`
