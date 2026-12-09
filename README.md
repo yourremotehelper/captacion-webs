@@ -38,6 +38,21 @@ Abre la web añadiendo `#local` al final de la dirección: funciona con datos gu
 - **Versión final** quita el aviso de propuesta y deja que Google la indexe.
 - **Descargar HTML** te da el archivo para subirlo a otro hosting.
 
+## Editor de plantillas
+
+`plantillas.html` (enlace "Plantillas" del panel) sirve para crear plantillas propias sin tocar código.
+
+- **Nueva**: partes de una de las diez plantillas o de una tuya y le cambias lo que quieras.
+- Eliges las fuentes de títulos y texto, el grosor, el tamaño y la separación entre letras.
+- Siete colores (fondo, fondo alterno, texto, texto secundario, principal, acento y oscuro). Si el texto se va a leer mal, sale un aviso.
+- Esquinas, botones y barra de arriba.
+- Ocho portadas distintas y, para cada sección, el orden, si se ve, su diseño, su fondo y su título.
+- Detalles opcionales: cuadrícula de plano, cotas, azulejo, cinta de obra, cinta de carrocero, papel kraft y barra fija de llamar en el móvil.
+- La vista previa puede usar datos de ejemplo o los de cualquier negocio que ya tenga web.
+- Las plantillas se guardan en Firestore (`ajustes/plantillas`) y aparecen en el generador en "Mis plantillas".
+- Cada web guarda su propia copia del diseño: si luego cambias la plantilla, las webs hechas no cambian hasta que pulses "Aplicar cambios" en el generador.
+- El motor está en `motor.js`.
+
 ### Puesta en marcha de la publicación (una vez)
 
 1. Repositorio `webs`: hazlo público y activa GitHub Pages (rama `main`, carpeta raíz).

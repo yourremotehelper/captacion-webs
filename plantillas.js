@@ -978,3 +978,6 @@ ${SCRIPT(c)}
 </body>
 </html>`;
 }
+
+// Piezas compartidas con el motor de plantillas configurables (motor.js)
+export { esc, contenido, waHref, stars, ratingTxt, ICON_WA, ICON_TEL, secServicios, secTrabajos, secProceso, secResenas, secContacto, pie, flotante, bannerDemo, SCRIPT, BASE_CSS, TILE, KRAFT, MARBLE, MUESTRAS };

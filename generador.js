@@ -3,6 +3,7 @@ import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signO
 import { getFirestore, collection, doc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 import { renderSite, SERVICIOS, ESTILOS, DATOS_VACIOS } from './plantillas.js';
+import { renderCustom, normalizar } from './motor.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -14,7 +15,7 @@ function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.rem
 const LOCAL = location.hash === '#local';
 let auth, db;
 if (!LOCAL){ const app = initializeApp(firebaseConfig); auth = getAuth(app); db = getFirestore(app); }
-let user = null, negocios = [], unsub = null;
+let user = null, negocios = [], unsub = null, unsubPl = null, plantillas = [];
 
 const state = {
   negocioId: new URLSearchParams(location.search).get('negocio') || '',
@@ -52,8 +53,21 @@ function datosParaRender(){
   d.despues = d.despuesIdx !== '' && d.despuesIdx != null ? fotoSrc(+d.despuesIdx) : '';
   // las fotos de antes y después no se repiten en la galería
   const skip = new Set([d.antesIdx, d.despuesIdx].filter(x => x !== '' && x != null).map(Number));
-  if (d.estilo === 'obra' && d.antes && d.despues) d.fotos = d.fotos.filter((f, i) => !skip.has(i));
+  if (conPortadaAntesDespues(d) && d.antes && d.despues) d.fotos = d.fotos.filter((f, i) => !skip.has(i));
   return d;
+}
+
+/* ---------- Plantillas propias ---------- */
+// Una web hecha con una plantilla propia guarda su copia del diseño (plantillaCfg), así no cambia si luego se edita la plantilla
+const esPropia = d => String(d.estilo || '').startsWith('p:');
+const plantillaDe = d => plantillas.find(p => 'p:' + p.id === d.estilo);
+const conPortadaAntesDespues = d => d.estilo === 'obra' || (esPropia(d) && d.plantillaCfg?.portada?.tipo === 'antesdespues');
+function renderWeb(d, opts){
+  if (esPropia(d)){
+    const cfg = d.plantillaCfg || plantillaDe(d);
+    if (cfg) return renderCustom(d, cfg, opts);
+  }
+  return renderSite({ ...d, estilo: esPropia(d) ? 'azulejo' : d.estilo }, opts);
 }
 
 /* ---------- Vista previa ---------- */
@@ -63,7 +77,7 @@ function refreshPreview(){
   prevTimer = setTimeout(() => {
     const fr = $('#prev'); if (!fr) return;
     const y = fr.contentWindow?.scrollY || 0;
-    fr.srcdoc = renderSite(datosParaRender(), { demo: !state.final });
+    fr.srcdoc = renderWeb(datosParaRender(), { demo: !state.final });
     fr.onload = () => { try{ fr.contentWindow.scrollTo(0, y); }catch(e){} };
   }, 250);
 }
@@ -87,6 +101,9 @@ function render(){
     <div class="body">
       <details open><summary>Estilo</summary>
         <div class="estilos">${ESTILOS.map(e => `<button type="button" class="estilo" data-estilo="${e.id}" aria-pressed="${d.estilo === e.id}"><b>${e.nombre}</b><span>${esc(e.desc)}</span></button>`).join('')}</div>
+        ${plantillas.length || esPropia(d) ? `<p style="font-weight:700;margin:4px 0 8px">Mis plantillas</p><div class="estilos">${plantillas.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(p => `<button type="button" class="estilo" data-estilo="p:${p.id}" aria-pressed="${d.estilo === 'p:' + p.id}"><b>${esc(p.nombre)}</b><span>Plantilla propia</span></button>`).join('')}${esPropia(d) && !plantillaDe(d) ? `<button type="button" class="estilo" aria-pressed="true" disabled><b>${esc(d.plantillaCfg?.nombre || 'Plantilla propia')}</b><span>Ya no está en tu lista; la web conserva su diseño.</span></button>` : ''}</div>` : ''}
+        ${esPropia(d) && plantillaDe(d) && d.plantillaCfg && plantillaDe(d).actualizado !== d.plantillaCfg.actualizado ? `<div class="out" style="background:var(--warn-bg);color:var(--warn);margin-bottom:12px"><span>Has cambiado esta plantilla después de usarla aquí.</span><button class="btn small" id="aplicarPl" type="button">Aplicar cambios</button></div>` : ''}
+        <p class="hint" style="margin:0 0 14px"><a href="plantillas.html${esPropia(d) ? '?p=' + esc(d.estilo.slice(2)) : ''}">${plantillas.length ? 'Crear o editar plantillas' : 'Crear una plantilla propia'}</a></p>
       </details>
       <details open><summary>Datos del negocio</summary><div class="fields">
         ${field('nombre', 'Nombre', d.nombre, { full: true })}
@@ -108,7 +125,7 @@ function render(){
       <details open><summary>Fotos (${d.fotos.length})</summary>
         <ul class="fotos">${d.fotos.map((f, i) => `<li><img src="${esc(f.src)}" alt=""><input data-pie="${i}" value="${esc(f.pie || '')}" placeholder="Pie de foto (opcional)"><span class="acts"><button class="btn ghost small" data-up="${i}" ${i ? '' : 'disabled'} aria-label="Subir">↑</button><button class="btn ghost small danger" data-del="${i}" aria-label="Quitar">✕</button></span></li>`).join('') || '<li class="hint" style="display:block">La primera foto sale en la portada. Las de su ficha de Google sirven para la demo.</li>'}</ul>
         <div class="add-foto"><label class="btn small">Subir fotos<input type="file" id="fFiles" accept="image/*" multiple class="sr"></label><button class="btn small" id="addUrl" type="button">Añadir por enlace</button></div>
-        <div class="fields" ${d.estilo === 'obra' ? '' : 'hidden'}>
+        <div class="fields" ${conPortadaAntesDespues(d) ? '' : 'hidden'}>
           <div class="f"><label for="antesIdx">Foto de antes</label><select id="antesIdx" data-k="antesIdx">${fotoOpts(d.antesIdx)}</select></div>
           <div class="f"><label for="despuesIdx">Foto de después</label><select id="despuesIdx" data-k="despuesIdx">${fotoOpts(d.despuesIdx)}</select></div>
         </div>
@@ -150,7 +167,13 @@ function render(){
 function bind(){
   const d = state.datos;
   $('#selNeg').onchange = e => loadNegocio(e.target.value);
-  $$('.estilo').forEach(b => b.onclick = () => { d.estilo = b.dataset.estilo; render(); });
+  $$('.estilo[data-estilo]').forEach(b => b.onclick = () => {
+    d.estilo = b.dataset.estilo;
+    const p = plantillaDe(d);
+    if (p) d.plantillaCfg = { ...normalizar(p), id: p.id, actualizado: p.actualizado }; else delete d.plantillaCfg;
+    render();
+  });
+  const ap = $('#aplicarPl'); if (ap) ap.onclick = () => { const p = plantillaDe(d); d.plantillaCfg = { ...normalizar(p), id: p.id, actualizado: p.actualizado }; render(); toast('Diseño actualizado. Guarda en la ficha para conservarlo.'); };
   $$('[data-k]').forEach(el => el.addEventListener('input', () => { d[el.dataset.k] = el.value; refreshPreview(); }));
   $$('[data-serv]').forEach(el => el.onchange = () => {
     d.servicios = $$('[data-serv]').filter(x => x.checked).map(x => x.dataset.serv); refreshPreview();
@@ -226,7 +249,7 @@ async function saveToNegocio(extra = {}){
 }
 
 function download(){
-  const html = renderSite(datosParaRender(), { demo: !state.final });
+  const html = renderWeb(datosParaRender(), { demo: !state.final });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   a.download = `${slugify(state.datos.nombre)}.html`; a.click();
@@ -269,7 +292,7 @@ async function publish(){
     }
     // 2. La página
     btn.textContent = 'Subiendo la web…';
-    const html = renderSite(datosParaRender(), { demo: !state.final });
+    const html = renderWeb(datosParaRender(), { demo: !state.final });
     await ghPut(c, `${slug}/index.html`, b64(html), `${state.final ? 'Web' : 'Demo'} de ${d.nombre}`);
     state.publicado = pagesUrl(c, `${slug}/`);
     // 3. Guardar en la ficha del panel
@@ -308,13 +331,18 @@ function renderLogin(msg){
 }
 function onUser(u){
   user = u;
-  if (!u){ unsub && unsub(); document.body.classList.add('auth-out'); $('#userBox').innerHTML = ''; return renderLogin(); }
+  if (!u){ unsub && unsub(); unsubPl && unsubPl(); document.body.classList.add('auth-out'); $('#userBox').innerHTML = ''; return renderLogin(); }
   document.body.classList.remove('auth-out');
   $('#userBox').innerHTML = `<span>${esc(u.email)}</span>${LOCAL ? '' : '<button class="btn ghost small" id="logoutBtn">Salir</button>'}`;
   const lo = $('#logoutBtn'); if (lo) lo.onclick = () => signOut(auth);
   let first = true;
   const ready = () => { if (first){ first = false; if (state.negocioId) loadNegocio(state.negocioId); else render(); } else { const sel = $('#selNeg'); if (sel && document.activeElement !== sel) { const v = sel.value; sel.innerHTML = '<option value="">Web sin vincular</option>' + negocios.slice().sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es')).map(n => `<option value="${n.id}">${esc(n.nombre)}${n.ciudad ? ' · ' + esc(n.ciudad) : ''}</option>`).join(''); sel.value = v; } } };
-  if (LOCAL){ negocios = JSON.parse(localStorage.getItem('cw-items') || '[]'); ready(); return; }
+  if (LOCAL){ negocios = JSON.parse(localStorage.getItem('cw-items') || '[]'); plantillas = JSON.parse(localStorage.getItem('cw-plantillas') || '[]'); ready(); return; }
+  unsubPl && unsubPl();
+  unsubPl = onSnapshot(doc(db, `usuarios/${u.uid}/ajustes/plantillas`), snap => {
+    plantillas = snap.exists() ? (snap.data().lista || []) : [];
+    if (!first && !document.activeElement?.matches('input,textarea,select')) render();
+  }, () => {});
   unsub = onSnapshot(collection(db, `usuarios/${u.uid}/negocios`), snap => { negocios = snap.docs.map(x => x.data()); ready(); },
     err => renderLogin(err.code === 'permission-denied' ? 'Esta cuenta no tiene acceso.' : 'No se han podido leer los negocios.'));
 }
