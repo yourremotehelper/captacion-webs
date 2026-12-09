@@ -456,9 +456,7 @@ const marmol = {
 body{font-family:Jost,system-ui,sans-serif;background:var(--blanco);color:var(--grafito);font-weight:400}
 h1,h2,h3{font-family:"Cormorant Garamond",Georgia,serif;font-weight:500}
 .cab{background:rgba(255,255,255,.96);border-bottom:1px solid var(--piedra)}
-.cab .in{justify-content:center;position:relative}
-.marca{font-family:"Cormorant Garamond",serif;font-size:1.6rem;font-weight:600;letter-spacing:.02em}
-.cab nav{position:absolute;right:0}
+.marca{font-family:"Cormorant Garamond",serif;font-size:1.5rem;font-weight:600;letter-spacing:.02em;line-height:1.1}
 .cab nav .btn.primario{background:transparent;color:var(--grafito);box-shadow:inset 0 0 0 1px var(--grafito)}
 .btn{border-radius:0;font-weight:500;letter-spacing:.02em}
 .btn.primario{background:var(--grafito);color:#fff}
@@ -503,7 +501,7 @@ h1,h2,h3{font-family:"Cormorant Garamond",Georgia,serif;font-weight:500}
 .form input,.form textarea{border:0;border-bottom:1px solid #CFCAC2;border-radius:0;background:transparent;padding-left:0}
 .form .btn.primario{background:var(--grafito)}
 .pie{background:#22211F;color:#9F9A92}.pie a{color:#9F9A92}
-@media (max-width:820px){.cab nav{position:static}.cab .in{justify-content:space-between}.pasos{grid-template-columns:1fr 1fr}}
+@media (max-width:820px){.pasos{grid-template-columns:1fr 1fr}}
 @media (max-width:520px){.pasos{grid-template-columns:1fr}}
 `,
   hero(d, c){
