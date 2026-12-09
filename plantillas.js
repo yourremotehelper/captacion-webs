@@ -27,7 +27,7 @@ export const DATOS_VACIOS = {
   telefono: '', whatsapp: '', email: '', direccion: '', horario: '', desde: '',
   servicios: ['integral', 'banos', 'cocinas', 'albanileria'], serviciosExtra: '',
   fotos: [], antes: '', despues: '', valoracion: '', numResenas: '', resenas: [],
-  mostrarProceso: true, tuNombre: 'Paula'
+  mostrarProceso: true, mostrarMapa: true, tuNombre: 'Paula'
 };
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,7 +53,8 @@ function contenido(d){
     ciudad, serv, zonas, wa, tel, telTxt: telFmt(d.telefono), email: d.email, direccion: d.direccion, horario: d.horario,
     rating: rating > 0 ? rating : 0, num: parseInt(d.numResenas, 10) || 0,
     resenas: (d.resenas || []).filter(r => r && r.texto && r.texto.trim()), fotos,
-    antes: d.antes, despues: d.despues, anios, desde: d.desde, proceso: d.mostrarProceso !== false
+    antes: d.antes, despues: d.despues, anios, desde: d.desde, proceso: d.mostrarProceso !== false,
+    mapa: d.mostrarMapa !== false && String(d.direccion || '').trim() ? `${d.direccion}${d.ciudad && !String(d.direccion).toLowerCase().includes(d.ciudad.toLowerCase()) ? ', ' + d.ciudad : ''}` : ''
   };
 }
 
@@ -122,7 +123,7 @@ function secContacto(c){
       <button class="btn primario" type="submit">${ICON_WA} Enviar por WhatsApp</button>
       <p class="mini">Se abrirá WhatsApp con tu mensaje ya escrito.</p>
     </form>
-  </div></section>`;
+  </div>${c.mapa ? `<div class="in mapa"><iframe title="Mapa: ${esc(c.nombre)}" src="https://www.google.com/maps?q=${encodeURIComponent(c.mapa)}&output=embed&hl=es" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.mapa)}" target="_blank" rel="noopener">Cómo llegar</a></div>` : ''}</section>`;
 }
 function pie(c){
   return `<footer class="pie"><div class="in">
@@ -151,7 +152,7 @@ const SCRIPT = c => `<script>
 const plano = {
   fonts: 'family=Archivo:wdth,wght@75..125,400..800',
   css: `
-:root{--papel:#F3F6F6;--tinta:#16283A;--linea:#2D6A99;--suave:#5B6B79;--regla:#C7D3DB;--blanco:#FFFFFF}
+:root{--radio:2px;--papel:#F3F6F6;--tinta:#16283A;--linea:#2D6A99;--suave:#5B6B79;--regla:#C7D3DB;--blanco:#FFFFFF}
 body{font-family:Archivo,system-ui,sans-serif;background:var(--papel);color:var(--tinta)}
 h1,h2,h3{font-stretch:112%;letter-spacing:-.015em}
 .cab{background:var(--papel);border-bottom:1px solid var(--regla)}
@@ -229,7 +230,7 @@ const TILE = (a, b, bg) => `background-color:${bg};background-image:radial-gradi
 const azulejo = {
   fonts: 'family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Figtree:wght@400;500;600',
   css: `
-:root{--verde:#1E5A4E;--verde-2:#2D7766;--ocre:#C99528;--tinta:#1C2321;--gris:#5F6967;--junta:#E2E8E5;--fondo:#FFFFFF;--suave:#F1F5F3}
+:root{--radio:18px;--verde:#1E5A4E;--verde-2:#2D7766;--ocre:#C99528;--tinta:#1C2321;--gris:#5F6967;--junta:#E2E8E5;--fondo:#FFFFFF;--suave:#F1F5F3}
 body{font-family:Figtree,system-ui,sans-serif;background:var(--fondo);color:var(--tinta)}
 h1,h2,h3,.marca{font-family:"Bricolage Grotesque",Figtree,sans-serif}
 .cab{background:var(--fondo)}
@@ -295,7 +296,7 @@ h1,h2,h3,.marca{font-family:"Bricolage Grotesque",Figtree,sans-serif}
 const obra = {
   fonts: 'family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600',
   css: `
-:root{--blanco:#FFFFFF;--carbon:#24282C;--hormigon:#ECEDEA;--amarillo:#F2B705;--gris:#5D6369;--regla:#D6D8D4}
+:root{--radio:6px;--blanco:#FFFFFF;--carbon:#24282C;--hormigon:#ECEDEA;--amarillo:#F2B705;--gris:#5D6369;--regla:#D6D8D4}
 body{font-family:Barlow,system-ui,sans-serif;background:var(--blanco);color:var(--carbon)}
 h1,h2,h3,.marca{font-family:"Barlow Condensed",Barlow,sans-serif}
 .cinta{height:10px;background:repeating-linear-gradient(-45deg,var(--amarillo) 0 14px,var(--carbon) 14px 28px)}
@@ -409,6 +410,9 @@ ul,ol{list-style:none;margin:0;padding:0}
 .form input,.form textarea{font:inherit;padding:12px 14px;width:100%;color:inherit}
 .form .btn{justify-content:center}
 .form .mini{margin:0;font-size:.85rem;opacity:.7}
+.mapa{margin-top:clamp(28px,4vw,44px);position:relative}
+.mapa iframe{display:block;width:100%;height:clamp(260px,32vw,380px);border:0;border-radius:var(--radio,8px);background:rgba(127,127,127,.15)}
+.mapa a{position:absolute;right:14px;bottom:14px;background:#fff;color:#1d1d1d;text-decoration:none;font-weight:600;font-size:.92rem;padding:9px 14px;border-radius:var(--radio,8px);box-shadow:0 6px 18px -6px rgba(0,0,0,.35)}
 .pie .in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:26px 0;font-size:.92rem}
 .pie p{margin:0}
 .pie .legal{display:flex;gap:16px}

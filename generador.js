@@ -99,7 +99,7 @@ function render(){
         ${field('whatsapp', 'WhatsApp', d.whatsapp, { type: 'tel', ph: 'Si es otro número' })}
         ${field('email', 'Correo', d.email, { type: 'email' })}
         ${field('horario', 'Horario', d.horario)}
-        ${field('direccion', 'Dirección', d.direccion, { full: true })}
+        ${field('direccion', 'Dirección', d.direccion, { full: true, hint: 'Con calle, número y código postal el mapa sale con la chincheta exacta.' })}
       </div></details>
       <details><summary>Servicios</summary>
         <div class="servs">${SERVICIOS.map(([id, t]) => `<label><input type="checkbox" data-serv="${id}" ${d.servicios.includes(id) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}</div>
@@ -123,6 +123,7 @@ function render(){
       <details><summary>Opciones</summary>
         <div class="checks" style="border:0;margin:0;padding:0 0 14px;flex-direction:column;gap:10px">
           <label><input type="checkbox" id="optProceso" ${d.mostrarProceso !== false ? 'checked' : ''}> Mostrar "Cómo trabajamos"</label>
+          <label><input type="checkbox" id="optMapa" ${d.mostrarMapa !== false ? 'checked' : ''}> Mostrar el mapa de Google con la dirección</label>
           <label><input type="checkbox" id="optFinal" ${state.final ? 'checked' : ''}> Versión final (sin aviso de propuesta y visible en Google)</label>
         </div>
         <div class="fields">${field('tuNombre', 'Tu nombre en el aviso de propuesta', d.tuNombre, { full: true })}</div>
@@ -182,6 +183,7 @@ function bind(){
     const i = +el.dataset.res; d.resenas[i] = d.resenas[i] || { autor: '', texto: '' }; d.resenas[i][el.dataset.rk] = el.value; refreshPreview();
   }));
   $('#optProceso').onchange = e => { d.mostrarProceso = e.target.checked; refreshPreview(); };
+  $('#optMapa').onchange = e => { d.mostrarMapa = e.target.checked; refreshPreview(); };
   $('#optFinal').onchange = e => { state.final = e.target.checked; render(); };
   $$('[data-vista]').forEach(b => b.onclick = () => { state.vista = b.dataset.vista; $$('[data-vista]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('.prev-stage').classList.toggle('movil', state.vista === 'movil'); });
   $('#saveBtn').onclick = () => saveToNegocio();
