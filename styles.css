@@ -358,3 +358,34 @@ a.btn{text-decoration:none;color:inherit}
   .goal .g strong{font-size:19px}
   .board{grid-auto-columns:minmax(260px,85vw)}
 }
+
+/* Diagnóstico */
+.dx h3{font-size:14px;margin:22px 0 10px;color:var(--ink)}
+.dxlinks{justify-content:flex-start;margin-top:10px}
+.dxsint{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.dxsint label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:9px 11px;cursor:pointer;background:var(--bg)}
+.dxsint label:has(input:checked){border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--surface))}
+.dxsint input{margin-top:3px;width:16px;height:16px;accent-color:var(--brand)}
+.dxsint b{display:block;font-size:14px}.dxsint small{color:var(--ink-2);font-size:12.5px}
+.dxq{border-top:1px solid var(--line);padding:12px 0 4px}
+.dxq h4{margin:0 0 8px;font-size:14.5px}.dxq h4 small{font-weight:400;color:var(--ink-2);margin-left:6px}
+.dxrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;font-size:14px}
+.dxrow.is-no>span:first-child{color:var(--bad)}
+.dxrow.sub{padding:0 0 8px 16px;justify-content:flex-start}.dxrow.sub label{font-size:13px;color:var(--ink-2);white-space:nowrap}
+.dxrow.sub input,.dxin select{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:6px 9px;min-width:0;flex:1;max-width:340px}
+.dxin{display:flex;gap:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.seg label{cursor:pointer}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:5px 14px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.seg label+label span{border-left:1px solid var(--line)}
+.seg input:checked+span{background:var(--ok-bg);color:var(--ok)}
+.seg input[value="no"]:checked+span{background:var(--bad-bg);color:var(--bad)}
+.seg input:focus-visible+span{outline:2px solid var(--focus);outline-offset:-2px}
+.dxfallo{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.dxfallo.on{border-color:var(--brand)}
+.dxfallo .f{margin-top:8px}
+.dxpick{display:flex;gap:8px;align-items:center;cursor:pointer}.dxpick input{width:16px;height:16px;accent-color:var(--brand)}
+.dxcuenta{background:var(--ok-bg);color:var(--ok);border-radius:8px;padding:10px 14px;font-weight:600;margin:12px 0 0}
+.dxwrap{margin-bottom:20px}.dxwrap>summary{cursor:pointer;font-weight:600;color:var(--ink-2);padding:6px 0 10px}
+@media (max-width:560px){.dxrow{flex-wrap:wrap}.dxrow.sub{padding-left:0}}
+.dxfallo textarea{min-height:0;height:auto}

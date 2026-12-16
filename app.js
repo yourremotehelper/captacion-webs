@@ -2,17 +2,18 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
+import { SINTOMAS, PREGUNTAS, FALLOS, getDx, candidatos, elegidos, texto, completo, receta, recetaHTML, cuenta, tieneWeb } from './diagnostico.js';
 
 /* ---------- Constantes ---------- */
 const STAGES = [
   { id:'detectado',  name:'Detectado',            hint:'Negocio encontrado, sin contactar',
-    next:'Revisa su ficha de Google y su web (si tiene). Cuando lo tengas claro, mándale el mensaje inicial por WhatsApp.' },
+    next:'Haz el diagnóstico: busca como un cliente, contesta las tres preguntas y elige sus tres fallos. Después, el mensaje sale solo.' },
   { id:'contactado', name:'Mensaje enviado',      hint:'Esperando respuesta',
-    next:'Espera su respuesta. Si dice que sí, pásalo a "Quiere ver la demo". Si en 7 días no contesta o dice que no, descártalo: no se insiste.' },
-  { id:'interesado', name:'Quiere ver la demo',   hint:'Ha dicho que sí: toca preparar la demo',
-    next:'Prepara la demo en el generador con sus datos, fotos y servicios de Google. Al publicarla, el enlace se guarda solo en esta ficha.' },
-  { id:'demo',       name:'Demo enviada',         hint:'Dudas, cambios y precio',
-    next:'Resuelve sus dudas y apunta en "Acuerdos" todo lo que pida o se acuerde. Un único recordatorio amable si en unos días no dice nada.' },
+    next:'Si a los 3 días no contesta, mándale el seguimiento (ofrece contárselo en un audio). Si dice que sí, pásalo a "Quiere verlo". Si dice que no, se descarta y se apunta para volver con un diagnóstico nuevo en unos meses.' },
+  { id:'interesado', name:'Quiere verlo',         hint:'Ha dicho que sí: toca la demo',
+    next:'Prepara la demo arreglando sus tres fallos y enséñasela. Pregúntale cuánto le deja de media una reforma: con ese número haces la cuenta de la receta.' },
+  { id:'demo',       name:'Demo enseñada',        hint:'Receta, dudas y precio',
+    next:'Mándale la receta: primero lo que hemos visto y la cuenta, después las dos opciones con su precio. Apunta en "Acuerdos" lo que se hable. Un único recordatorio si no dice nada.' },
   { id:'vendida',    name:'Vendida · en marcha',  hint:'Montando la web definitiva',
     next:'Cobra la señal, pide el material (logo, fotos, servicios) y ve marcando el checklist de entrega.' },
   { id:'entregada',  name:'Entregada',            hint:'Publicada y cobrada',
@@ -52,6 +53,11 @@ const DEFAULT_SETTINGS = {
   mensajesDia: 5,
   diasSinRespuesta: 7,
   plantillas: {
+    diagnostico: '{saludo}, soy {minombre}.\n\nHe buscado "{busqueda}" como lo haría un cliente, y {visto}.\n\n{cuesta}\n\n¿Te enseño en cinco minutos cómo se arregla?',
+    diagnosticoAnuncios: '{saludo}, soy {minombre}.\n\nHe visto que tenéis anuncios en Google para "{busqueda}". Cuando alguien hace clic, se encuentra con que {visto}.\n\nEsa persona ya os ha costado dinero, y se va sin pediros nada.\n\n¿Te enseño en cinco minutos lo que cambiaría?',
+    seguimiento: '{saludo}, te escribí el {fechaMensaje} por lo que vi al buscar "{busqueda}". Sé que estáis a tope en obra.\n\n¿Te viene mejor que te lo cuente en un audio de un minuto?',
+    ensenar: '¡Genial! Aquí tienes cómo quedaría, ya con lo que te comenté arreglado: {demo}\n\nUna pregunta para hacerte la cuenta: más o menos, ¿cuánto os deja de media una reforma?',
+    receta: '{receta}',
     inicial: 'Hola, ¿qué tal? Soy {minombre}. He visto {negocio} en Google y me ha llamado la atención que {motivo}. Me he tomado la libertad de prepararos una propuesta de web, sin ningún compromiso. ¿Os la paso para que le echéis un vistazo?',
     demo: '¡Genial! Aquí la tenéis: {demo}\n\nLa he hecho con la información de vuestra ficha de Google, así que textos, fotos y colores se pueden cambiar todo lo que queráis. Si os gusta, os la dejo publicada con vuestro dominio por {precio} €. Cualquier duda me decís 😊',
     recordatorio: 'Hola, ¿pudisteis ver la web? Si queréis cambiar algo me decís y os lo ajusto sin problema.',
@@ -60,13 +66,16 @@ const DEFAULT_SETTINGS = {
   }
 };
 const TPL_INFO = {
-  inicial: ['Mensaje inicial', 'El único mensaje que se manda sin que te lo hayan pedido. Corto, personal y preguntando si quieren verla.'],
-  demo: ['Envío de la demo', 'Cuando han dicho que sí.'],
+  diagnostico: ['Mensaje del diagnóstico', 'El primero. Lo que has visto, lo que le cuesta y una pregunta pequeña. Sin precios, sin enlaces y sin decir que haces webs.'],
+  diagnosticoAnuncios: ['Mensaje del diagnóstico (si paga anuncios)', 'Se usa solo cuando marcas el síntoma «Paga anuncios».'],
+  seguimiento: ['Seguimiento a los 3 días', 'Solo uno, y ofreciendo un audio.'],
+  ensenar: ['Enseñar la demo', 'Cuando ha dicho que sí. Le pregunta cuánto le deja una reforma para hacer la cuenta.'],
+  receta: ['Receta', 'Lo que hemos visto, la cuenta y las dos opciones. Se escribe sola desde el diagnóstico.'],
   recordatorio: ['Recordatorio (una sola vez)', 'Solo si ya recibieron la demo y no han dicho nada en unos días.'],
   vendida: ['Venta cerrada', 'Para pedir el material.'],
   entrega: ['Entrega', 'Al publicar la web, con la oferta de mantenimiento.']
 };
-const PLACEHOLDERS = ['{negocio}','{contacto}','{ciudad}','{motivo}','{demo}','{precio}','{cuota}','{dominio}','{minombre}'];
+const PLACEHOLDERS = ['{saludo}','{negocio}','{contacto}','{ciudad}','{busqueda}','{visto}','{cuesta}','{fechaMensaje}','{demo}','{precio}','{cuota}','{dominio}','{minombre}','{receta}'];
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -173,7 +182,7 @@ function setStage(item, etapa, extra){
   const prev = item.etapa; item.etapa = etapa;
   item.fechas = item.fechas || {};
   const today = isoDay();
-  if (etapa === 'contactado'){ item.fechas.mensaje = item.fechas.mensaje || today; item.proxSeguimiento = addDays(Store.settings.diasSinRespuesta); }
+  if (etapa === 'contactado'){ item.fechas.mensaje = item.fechas.mensaje || today; item.proxSeguimiento = addDays(3); }
   if (etapa === 'interesado'){ item.fechas.interesado = item.fechas.interesado || today; item.proxSeguimiento = ''; }
   if (etapa === 'demo'){ item.fechas.demo = item.fechas.demo || today; item.proxSeguimiento = addDays(4); }
   if (etapa === 'vendida'){ item.fechas.vendida = item.fechas.vendida || today; item.proxSeguimiento = ''; }
@@ -184,7 +193,11 @@ function setStage(item, etapa, extra){
 function fill(tpl, item){
   const s = Store.settings;
   const motivo = item.webEstado === 'anticuada' ? 'vuestra web podría sacaros bastante más partido' : 'todavía no tenéis página web';
+  const dx = getDx(item), f1 = elegidos(dx)[0];
   const map = {
+    '{saludo}': item.contacto ? `Hola ${item.contacto}` : 'Hola', '{busqueda}': dx.busqueda,
+    '{visto}': f1 ? texto(dx, f1, 'visto') : '[lo que has visto]', '{cuesta}': f1 ? texto(dx, f1, 'cuesta') : '[lo que le cuesta]',
+    '{fechaMensaje}': item.fechas?.mensaje ? fmtDay(item.fechas.mensaje).slice(0, 5) : '[día]', '{receta}': receta(item, dx, s),
     '{negocio}': item.nombre || '', '{contacto}': item.contacto || '', '{ciudad}': item.ciudad || '', '{motivo}': motivo,
     '{demo}': item.demoUrl || '[enlace de la demo]', '{precio}': item.precio || s.precio, '{cuota}': item.cuota || s.cuota,
     '{dominio}': item.dominio || '', '{minombre}': s.tuNombre || ''
@@ -201,8 +214,11 @@ function findDuplicate(data, exceptId){
 function itemAlerts(i){
   const out = [];
   const s = Store.settings;
+  const seguido = (i.historial || []).some(h => h.texto === 'Seguimiento enviado');
+  if (i.etapa === 'detectado') out.push(completo(getDx(i)) && i.dx ? ['ok', 'Diagnóstico listo'] : ['', 'Sin diagnóstico']);
   if (i.etapa === 'contactado' && daysSince(i.fechas?.mensaje) >= s.diasSinRespuesta) out.push(['bad', 'Sin respuesta: descartar']);
-  else if (i.proxSeguimiento && !CLOSED.includes(i.etapa) && i.proxSeguimiento <= isoDay()) out.push(['warn', i.etapa === 'demo' ? 'Toca recordatorio' : 'Seguimiento hoy']);
+  else if (i.etapa === 'contactado' && !seguido && i.proxSeguimiento && i.proxSeguimiento <= isoDay()) out.push(['warn', 'Toca seguimiento']);
+  else if (i.etapa !== 'contactado' && i.proxSeguimiento && !CLOSED.includes(i.etapa) && i.proxSeguimiento <= isoDay()) out.push(['warn', i.etapa === 'demo' ? 'Toca recordatorio' : 'Seguimiento hoy']);
   if (i.etapa === 'interesado') out.push(['warn', 'Preparar demo']);
   if (i.etapa === 'vendida'){ const done = CHECKLIST.filter(([k]) => i.checklist?.[k]).length; out.push(['ok', `Checklist ${done}/${CHECKLIST.length}`]); }
   if (i.mantenimiento && i.etapa === 'entregada') out.push(['ok', `Mant. ${eur(i.cuota)}/mes`]);
@@ -232,7 +248,7 @@ function goalStrip(){
   const income = soldMonth.reduce((t, i) => t + (Number(i.precio) || 0), 0);
   const demosPend = Store.items.filter(i => i.etapa === 'interesado').length;
   const toDiscard = Store.items.filter(i => i.etapa === 'contactado' && daysSince(i.fechas?.mensaje) >= s.diasSinRespuesta).length;
-  const followUps = Store.items.filter(i => !CLOSED.includes(i.etapa) && i.etapa !== 'contactado' && i.proxSeguimiento && i.proxSeguimiento <= today).length;
+  const followUps = Store.items.filter(i => itemAlerts(i).some(([k, t]) => t === 'Toca seguimiento' || t === 'Seguimiento hoy' || t === 'Toca recordatorio')).length;
   const mrr = Store.items.filter(i => i.mantenimiento && i.etapa === 'entregada').reduce((t, i) => t + (Number(i.cuota) || 0), 0);
   const pct = (a, b) => Math.min(100, Math.round(a / Math.max(1, b) * 100));
   return `<section class="goal" aria-label="Hoy y este mes">
@@ -374,10 +390,21 @@ function askDiscard(it){
 function openWhatsApp(it, key){
   const s = Store.settings;
   if (phoneDigits(it.telefono).length < 9) return toast('Falta un teléfono válido en la ficha.');
-  if (key === 'demo' && !it.demoUrl) return toast('Primero guarda el enlace de la demo en la ficha.');
+  if ((key === 'demo' || key === 'ensenar') && !it.demoUrl) return toast('Primero guarda el enlace de la demo en la ficha.');
+  const dx = getDx(it);
+  if (key === 'diagnostico'){
+    if (!it.dx || !completo(dx)) return toast('Primero haz el diagnóstico: si no puedes nombrar un fallo real, todavía no le escribas.');
+    if (dx.sintomas.includes('anuncios')) key = 'diagnosticoAnuncios';
+  }
+  if (key === 'receta' && !completo(dx)) return toast('Primero haz el diagnóstico.');
   const text = fill(s.plantillas[key], it);
   const [title] = TPL_INFO[key];
   const after = {
+    diagnostico: ['contactado', 'Mensaje del diagnóstico enviado'],
+    diagnosticoAnuncios: ['contactado', 'Mensaje del diagnóstico enviado'],
+    seguimiento: [null, 'Seguimiento enviado'],
+    ensenar: ['demo', 'Demo enseñada'],
+    receta: [null, 'Receta enviada'],
     inicial: ['contactado', 'Mensaje inicial enviado'],
     demo: ['demo', 'Demo enviada'],
     recordatorio: [null, 'Recordatorio enviado'],
@@ -386,7 +413,8 @@ function openWhatsApp(it, key){
   }[key];
   openDialog(`<div class="dlg-head"><h2>${esc(title)}</h2><p>Revisa el texto, cámbialo si quieres y ábrelo en WhatsApp.</p></div>
     <div class="dlg-body"><div class="f"><label for="waText">Mensaje para ${esc(it.nombre)}</label><textarea id="waText" style="min-height:180px">${esc(text)}</textarea></div>
-    ${key === 'inicial' ? '<p class="hint" style="margin-top:10px">Recuerda: un único mensaje, y si no contesta o dice que no, no se insiste.</p>' : ''}
+    ${key.startsWith('diagnostico') ? '<p class="hint" style="margin-top:10px">Mándalo a primera hora o al final de la tarde: el dueño vive en la obra. Sin precios ni enlaces.</p>' : ''}
+    ${key === 'seguimiento' && (it.historial || []).some(h => h.texto === 'Seguimiento enviado') ? '<div class="dup">Ya le mandaste el seguimiento. Mejor no insistir más.</div>' : ''}
     ${key === 'recordatorio' && (it.historial || []).some(h => h.texto === 'Recordatorio enviado') ? '<div class="dup">Ya le mandaste un recordatorio. Mejor no insistir más.</div>' : ''}
     </div>
     <div class="dlg-foot"><button class="btn" data-close>Cancelar</button><span class="acts"><button class="btn" id="copyWa">Copiar</button><button class="btn primary" id="openWa">Abrir WhatsApp</button></span></div>`, d => {
@@ -399,6 +427,7 @@ function openWhatsApp(it, key){
           log(it, after[1]);
           if (after[0] && ORDER.indexOf(after[0]) > ORDER.indexOf(it.etapa)) setStage(it, after[0]);
           if (key === 'recordatorio') it.proxSeguimiento = addDays(5);
+          if (key === 'seguimiento') it.proxSeguimiento = it.fechas?.mensaje ? addDays(Store.settings.diasSinRespuesta, new Date(it.fechas.mensaje)) : '';
           Store.save(it); closeDialog(); render(); toast('Apuntado');
         };
       });
@@ -470,10 +499,10 @@ function openDetail(id){ view.id = id; render(); window.scrollTo(0, 0); }
 function stageActions(it){
   const b = (id, label, primary) => `<button class="btn ${primary ? 'primary' : ''}" data-act="${id}">${label}</button>`;
   switch (it.etapa){
-    case 'detectado': return b('wa-inicial', 'Escribir mensaje inicial', true) + b('discard', 'Descartar');
-    case 'contactado': return b('to-interesado', 'Ha dicho que sí', true) + b('discard', 'No responde / no le interesa');
-    case 'interesado': return `<a class="btn" href="generador.html?negocio=${it.id}">Preparar la demo</a>` + b('wa-demo', 'Enviar la demo', true);
-    case 'demo': return b('to-vendida', 'La ha comprado', true) + b('wa-recordatorio', 'Recordatorio (una vez)') + b('discard', 'No la quiere');
+    case 'detectado': return b('go-dx', 'Hacer diagnóstico') + b('wa-diagnostico', 'Escribir mensaje', true) + b('discard', 'Descartar');
+    case 'contactado': return b('to-interesado', 'Ha dicho que sí', true) + b('wa-seguimiento', 'Seguimiento (una vez)') + b('discard', 'No responde / no le interesa');
+    case 'interesado': return `<a class="btn" href="generador.html?negocio=${it.id}">Preparar la demo</a>` + b('wa-ensenar', 'Enseñar la demo', true);
+    case 'demo': return b('receta', 'Ver la receta', true) + b('to-vendida', 'La ha comprado') + b('wa-recordatorio', 'Recordatorio (una vez)') + b('discard', 'No la quiere');
     case 'vendida': return b('wa-vendida', 'Pedir el material') + b('wa-entrega', 'Mensaje de entrega', true);
     case 'entregada': return it.mantenimiento ? '' : b('maint-on', 'Ha contratado mantenimiento');
     case 'descartado': return b('to-detectado', 'Volver a activar');
@@ -510,6 +539,7 @@ function renderDetail(it){
 
   <div class="detail">
     <div>
+      ${['detectado','contactado'].includes(it.etapa) ? dxSection(it) : ''}
       <section class="sec"><h2>Acuerdos con el cliente</h2>
         <p class="lead">Todo lo que pida o se acuerde: cambios, precio, plazos, forma de pago…</p>
         <ul class="agree">${(it.acuerdos || []).map(a => `<li><time>${fmtDay(a.fecha)}</time><p>${esc(a.texto)}</p><button class="btn ghost small" data-delagree="${a.id}" aria-label="Eliminar acuerdo">✕</button></li>`).join('') || '<li><span></span><p class="hint">Todavía no hay nada apuntado.</p></li>'}</ul>
@@ -533,6 +563,7 @@ function renderDetail(it){
         ${CHECKLIST.map(([k, l]) => `<label class="item ${it.checklist?.[k] ? 'ok' : ''}" style="cursor:pointer"><input type="checkbox" class="sr" data-check="${k}" ${it.checklist?.[k] ? 'checked' : ''}><span class="box">${it.checklist?.[k] ? '✓' : ''}</span><span class="lbl">${esc(l)}</span><span></span></label>`).join('')}
       </section>` : ''}
 
+      ${!['detectado','contactado'].includes(it.etapa) ? `<details class="dxwrap"><summary>Ver el diagnóstico</summary>${dxSection(it)}</details>` : ''}
       <section class="sec"><h2>Datos del negocio</h2>${businessFields(it)}
         <p style="margin-top:12px"><button class="btn primary" id="saveBiz">Guardar datos</button></p></section>
     </div>
@@ -540,11 +571,11 @@ function renderDetail(it){
     <aside class="side">
       <div class="panel"><h2>Accesos rápidos</h2><div class="acts" style="justify-content:flex-start">${links || '<span class="hint">Añade la ficha de Google y el teléfono.</span>'}</div></div>
       <div class="panel"><h2>Mensajes de WhatsApp</h2><div class="stack">
-        ${Object.entries(TPL_INFO).map(([k, [t]]) => `<button class="btn" data-wa="${k}">${esc(t)}</button>`).join('')}
+        ${Object.entries(TPL_INFO).filter(([k]) => k !== 'diagnosticoAnuncios').map(([k, [t]]) => `<button class="btn" data-wa="${k}">${esc(t)}</button>`).join('')}
       </div><p class="fine">Se abre con el texto ya preparado; lo revisas antes de enviarlo.</p></div>
       <div class="panel"><h2>Fechas</h2><dl class="kv">
         <dt>Añadido</dt><dd>${fmtDT(it.creado)}</dd>
-        <dt>Mensaje inicial</dt><dd>${fmtDay(it.fechas?.mensaje)}</dd>
+        <dt>Primer mensaje</dt><dd>${fmtDay(it.fechas?.mensaje)}</dd>
         <dt>Demo enviada</dt><dd>${fmtDay(it.fechas?.demo)}</dd>
         <dt>Vendida</dt><dd>${fmtDay(it.fechas?.vendida)}</dd>
         <dt>Entregada</dt><dd>${fmtDay(it.fechas?.entregada)}</dd>
@@ -558,6 +589,7 @@ function renderDetail(it){
   </div>`;
 
   const r = $('#app');
+  mountDx(it);
   $('#back').onclick = () => { view.id = null; render(); };
   $('#stageSel').onchange = e => moveTo(it, e.target.value);
   $$('[data-act]', r).forEach(b => b.onclick = () => {
@@ -565,6 +597,8 @@ function renderDetail(it){
     if (a.startsWith('wa-')) return openWhatsApp(it, a.slice(3));
     if (a.startsWith('to-')) return moveTo(it, a.slice(3));
     if (a === 'discard') return askDiscard(it);
+    if (a === 'go-dx'){ const d = $('#dx'); if (d){ d.closest('details')?.setAttribute('open', ''); d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
+    if (a === 'receta') return openReceta(it);
     if (a === 'maint-on'){ it.mantenimiento = true; log(it, `Mantenimiento contratado (${eur(it.cuota)}/mes)`); Store.save(it); render(); }
   });
   $$('[data-wa]', r).forEach(b => b.onclick = () => openWhatsApp(it, b.dataset.wa));
@@ -597,6 +631,127 @@ function renderDetail(it){
     if (!confirm(`¿Eliminar ${it.nombre} definitivamente? Si solo no le interesa, es mejor descartarlo para no volver a escribirle.`)) return;
     Store.remove(it.id); view.id = null; render(); toast('Eliminado');
   };
+}
+
+/* ---------- Diagnóstico ---------- */
+function dxSection(it){
+  const dx = getDx(it), web = tieneWeb(it), cands = candidatos(dx), picks = elegidos(dx);
+  const q = encodeURIComponent(dx.busqueda);
+  const links = [
+    `<a class="btn small" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener">Buscar en Google</a>`,
+    `<a class="btn small" href="https://www.google.com/maps/search/${q}" target="_blank" rel="noopener">Buscar en Maps</a>`,
+    it.maps && `<a class="btn small" href="${esc(it.maps)}" target="_blank" rel="noopener">Su ficha</a>`,
+    `<a class="btn small" href="https://adstransparency.google.com/?region=ES" target="_blank" rel="noopener">¿Paga anuncios?</a>`,
+    web && `<a class="btn small" href="https://pagespeed.web.dev/analysis?url=${encodeURIComponent(it.web)}&form_factor=mobile" target="_blank" rel="noopener">Velocidad de su web</a>`
+  ].filter(Boolean).join('');
+  const seg = (k, v) => `<span class="seg" role="radiogroup">${['si','no'].map(o => `<label><input type="radio" name="r_${k}" value="${o}" data-resp="${k}" ${v === o ? 'checked' : ''}><span>${o === 'si' ? 'Sí' : 'No'}</span></label>`).join('')}</span>`;
+  const extra = { ficha: ['faltan', 'Qué le falta', 'el horario ni fotos de vuestras obras'], rapido: ['seg', 'Segundos que tarda', '6'], resp: ['resenas', 'Número de reseñas', '30'] };
+  const pregunta = p => {
+    const filas = p.checks.filter(([k]) => dx.resp[k] !== 'na');
+    const na = p.checks.length - filas.length;
+    return `<div class="dxq"><h4>${esc(p.titulo)} <small>${esc(p.ayuda)}</small></h4>
+      ${p.id === 'encuentro' ? `<div class="dxrow"><span>Su ficha de Google enlaza a</span><span class="dxin"><select data-dx="enlace">
+        ${[['web','Una web'],['redes','Instagram o Facebook'],['nada','Nada']].map(([v, l]) => `<option value="${v}" ${dx.enlace === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        ${dx.enlace === 'redes' ? `<select data-dx="redes">${['Instagram','Facebook'].map(v => `<option ${dx.redes === v ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}</span></div>` : ''}
+      ${filas.map(([k, l]) => `<div class="dxrow ${dx.resp[k] === 'no' ? 'is-no' : ''}"><span>${esc(l)}</span>${seg(k, dx.resp[k])}</div>
+        ${dx.resp[k] === 'no' && extra[k] ? `<div class="dxrow sub"><label for="x_${k}">${extra[k][1]}</label><input id="x_${k}" data-dx="${extra[k][0]}" value="${esc(dx[extra[k][0]])}" placeholder="${esc(extra[k][2])}"></div>` : ''}`).join('')}
+      ${na ? `<p class="hint">${na === p.checks.length ? 'No tiene web: estas comprobaciones no aplican.' : 'Las comprobaciones de su web no aplican porque no tiene.'}</p>` : ''}
+    </div>`;
+  };
+  return `<section class="sec dx" id="dx"><h2>Diagnóstico</h2>
+    <p class="lead">Haz como si fueras un cliente, desde el móvil. Cada «No» es un fallo. Si no puedes nombrar un fallo real, todavía no le escribas.</p>
+    <div class="f"><label for="dxBusq">Lo que buscaría un cliente</label><input id="dxBusq" data-dx="busqueda" value="${esc(dx.busqueda)}"></div>
+    <div class="acts dxlinks">${links}</div>
+    <p class="hint">No hagas clic en sus anuncios: cada clic le cuesta dinero.</p>
+
+    <h3>Síntomas</h3>
+    <div class="dxsint">${SINTOMAS.map(([k, l, h]) => `<label><input type="checkbox" data-sint="${k}" ${dx.sintomas.includes(k) ? 'checked' : ''}><span><b>${esc(l)}</b><small>${esc(h)}</small></span></label>`).join('')}</div>
+
+    <h3>Los primeros que salen</h3>
+    <div class="fields">${[0,1,2].map(i => `<div class="f"><label for="dxc${i}">${i + 1}.º</label><input id="dxc${i}" data-comp="${i}" value="${esc(dx.comp[i])}" placeholder="Nombre del negocio"></div>`).join('')}
+      <div class="f" style="grid-column:1/-1"><label for="dxTiene">Qué tiene el primero que él no</label><input id="dxTiene" data-dx="compTiene" value="${esc(dx.compTiene)}" placeholder="web con fotos de sus obras y presupuesto online"></div></div>
+
+    <h3>Las tres preguntas</h3>
+    ${PREGUNTAS.map(pregunta).join('')}
+
+    <h3>Sus tres fallos</h3>
+    ${cands.length ? `<p class="lead">Marca los tres que más clientes le estén costando. El primero es el que va en el mensaje. Puedes cambiar los textos.</p>
+      ${cands.map(f => `<div class="dxfallo ${picks.includes(f) ? 'on' : ''}">
+        <label class="dxpick"><input type="checkbox" data-pick="${f}" ${picks.includes(f) ? 'checked' : ''}> <b>${picks.includes(f) ? (picks.indexOf(f) + 1) + '. ' : ''}${esc(FALLOS[f].nombre)}</b></label>
+        ${picks.includes(f) ? `<div class="f"><label>Lo que he visto</label><textarea data-txt="${f}|visto" rows="2">${esc(texto(dx, f, 'visto'))}</textarea></div>
+        <div class="f"><label>Lo que le cuesta</label><textarea data-txt="${f}|cuesta" rows="2">${esc(texto(dx, f, 'cuesta'))}</textarea></div>` : ''}
+      </div>`).join('')}` : '<p class="hint">Todavía no hay fallos: contesta las preguntas de arriba.</p>'}
+
+    <h3>La cuenta</h3>
+    <div class="fields">
+      <div class="f"><label for="dxValor">Lo que le deja un cliente nuevo (€)</label><input id="dxValor" type="number" min="0" step="100" data-dx="valorCliente" value="${esc(dx.valorCliente)}" placeholder="Pregúntaselo"></div>
+      <div class="f"><label for="dxMes">Clientes nuevos más al mes</label><input id="dxMes" type="number" min="1" data-dx="clientesMes" value="${esc(dx.clientesMes)}"></div>
+      <div class="f"><label for="dxPb">Opción básica (€)</label><input id="dxPb" type="number" min="0" step="10" data-dx="precioBasica" value="${esc(dx.precioBasica)}" placeholder="${Store.settings.precio}"></div>
+      <div class="f"><label for="dxPr">Opción recomendada (€)</label><input id="dxPr" type="number" min="0" step="10" data-dx="precioRecomendada" value="${esc(dx.precioRecomendada)}" placeholder="Según lo que añadas"></div>
+    </div>
+    ${cuenta(dx) ? `<p class="dxcuenta">${esc(cuenta(dx))}</p>` : ''}
+    <div class="acts" style="justify-content:flex-start;margin-top:16px">
+      <button class="btn primary" data-dxact="msg" ${picks.length ? '' : 'disabled'}>Escribir mensaje</button>
+      <button class="btn" data-dxact="receta" ${picks.length ? '' : 'disabled'}>Ver la receta</button>
+    </div>
+  </section>`;
+}
+function readDx(root, it){
+  const dx = getDx(it);
+  $$('[data-dx]', root).forEach(el => { dx[el.dataset.dx] = el.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim(); });
+  dx.sintomas = $$('[data-sint]', root).filter(c => c.checked).map(c => c.dataset.sint);
+  $$('[data-comp]', root).forEach(el => dx.comp[Number(el.dataset.comp)] = el.value.trim());
+  $$('[data-resp]:checked', root).forEach(el => dx.resp = { ...dx.resp, [el.dataset.resp]: el.value });
+  const picks = $$('[data-pick]', root);
+  if (dx.pickManual && picks.length) dx.elegidos = picks.filter(c => c.checked).map(c => c.dataset.pick);
+  dx.textos = { ...(dx.textos || {}) };
+  $$('[data-txt]', root).forEach(el => {
+    const [f, campo] = el.dataset.txt.split('|');
+    const sinPropio = { ...dx, textos: {} };
+    const t = el.value.trim();
+    dx.textos[f] = { ...(dx.textos[f] || {}) };
+    if (t && t !== texto(sinPropio, f, campo)) dx.textos[f][campo] = t; else delete dx.textos[f][campo];
+  });
+  dx.fecha = isoDay();
+  return dx;
+}
+function mountDx(it){
+  const root = $('#dx'); if (!root) return;
+  const save = rerender => {
+    const prev = JSON.stringify(it.dx || null);
+    it.dx = readDx(root, it);
+    if (JSON.stringify(it.dx) === prev) return;
+    Store.save(it);
+    if (rerender){ const y = window.scrollY; root.outerHTML = dxSection(it); mountDx(it); window.scrollTo(0, y); }
+  };
+  root.addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.pick && t.checked && $$('[data-pick]:checked', root).length > 3){ t.checked = false; return toast('Elige como mucho tres fallos.'); }
+    if (t.dataset.pick){ it.dx = { ...getDx(it), pickManual: true }; }
+    const structural = t.type === 'radio' || t.type === 'checkbox' || t.tagName === 'SELECT' || ['comp','valorCliente','clientesMes','compTiene','faltan','seg','resenas','busqueda'].includes(t.dataset.dx) || t.dataset.comp != null;
+    save(structural && !(t.tagName === 'TEXTAREA'));
+  });
+  $$('[data-dxact]', root).forEach(b => b.onclick = () => {
+    save(false);
+    if (b.dataset.dxact === 'msg') return openWhatsApp(it, 'diagnostico');
+    openReceta(it);
+  });
+}
+function openReceta(it){
+  const dx = getDx(it), s = Store.settings;
+  if (!completo(dx)) return toast('Primero haz el diagnóstico.');
+  const text = receta(it, dx, s);
+  openDialog(`<div class="dlg-head"><h2>Receta para ${esc(it.nombre)}</h2><p>Primero lo que hemos visto y la cuenta; el precio, siempre después. ${dx.valorCliente ? '' : '<b>Falta lo que le deja un cliente:</b> sin ese número no hay cuenta.'}</p></div>
+    <div class="dlg-body"><div class="f"><label for="recText">Texto para WhatsApp</label><textarea id="recText" style="min-height:300px">${esc(text)}</textarea></div></div>
+    <div class="dlg-foot"><span class="acts"><button class="btn" data-close>Cerrar</button><button class="btn" id="recPrint">Versión para imprimir o PDF</button></span><span class="acts"><button class="btn" id="recCopy">Copiar</button><button class="btn primary" id="recWa">Abrir WhatsApp</button></span></div>`, d => {
+    $('#recCopy', d).onclick = async () => { try{ await navigator.clipboard.writeText($('#recText', d).value); toast('Receta copiada'); }catch(e){ toast('No se ha podido copiar'); } };
+    $('#recPrint', d).onclick = () => { const url = URL.createObjectURL(new Blob([recetaHTML(it, dx, s)], { type: 'text/html' })); window.open(url, '_blank', 'noopener'); };
+    $('#recWa', d).onclick = () => {
+      if (phoneDigits(it.telefono).length < 9) return toast('Falta un teléfono válido en la ficha.');
+      window.open(waLink(it.telefono, $('#recText', d).value), '_blank', 'noopener');
+      log(it, 'Receta enviada'); it.proxSeguimiento = addDays(4); Store.save(it); closeDialog(); render(); toast('Apuntado');
+    };
+  });
 }
 
 /* ---------- Resumen ---------- */
@@ -657,16 +812,16 @@ function renderGuide(){
   <h1 style="margin:0 0 6px;font-size:22px">Cómo funciona</h1>
   <p class="hint" style="margin:0 0 18px">El flujo de trabajo de principio a fin. Cada ficha te recuerda también cuál es el siguiente paso.</p>
   <ol class="flow">
-    <li><h3>Buscar negocios</h3><p>En Google Maps, busca "${esc(s.sector.toLowerCase())}" en una ciudad. Fíjate en los que tienen buenas reseñas y fotos pero no tienen web, o la tienen anticuada (no se ve bien en el móvil, diseño antiguo, sin formulario).</p>
-      <ul><li>Añádelos con <b>Añadir negocio</b>: nombre, teléfono y enlace a su ficha. El panel te avisa si ya lo tenías.</li><li>Objetivo: unos ${s.mensajesDia} negocios nuevos al día.</li></ul></li>
-    <li><h3>Mensaje inicial</h3><p>Desde la ficha, <b>Escribir mensaje inicial</b>: se abre WhatsApp con el texto preparado. Al volver, confirma que lo has enviado y pasa solo a "Mensaje enviado".</p></li>
-    <li><h3>Esperar respuesta</h3><p>Si dice que sí → <b>Ha dicho que sí</b>. Si a los ${s.diasSinRespuesta} días no contesta, la ficha se marca en rojo para descartarla.</p></li>
-    <li><h3>Preparar la demo</h3><p>Duplica la plantilla, pon su nombre, logo (si lo tiene), fotos y servicios de su ficha de Google y su zona. Guarda el enlace en la ficha y pulsa <b>Enviar la demo</b>.</p></li>
-    <li><h3>Cerrar la venta</h3><p>Apunta en <b>Acuerdos</b> todo lo que pida: cambios, precio, plazos. Si no dice nada, un único recordatorio a los pocos días. Cuando acepte → <b>La ha comprado</b>.</p></li>
-    <li><h3>Montar y entregar</h3><p>Cobra la señal, pide el material con el mensaje de venta cerrada y ve marcando el <b>checklist de entrega</b>. Al publicar, envía el mensaje de entrega, que incluye la oferta de mantenimiento.</p></li>
-    <li><h3>Mantenimiento (opcional)</h3><p>Si lo contrata, márcalo en la ficha con su cuota. En el Resumen ves lo que suma cada mes.</p></li>
+    <li><h3>Elegir al paciente</h3><p>Negocios de ${esc(s.sector.toLowerCase())} sin web que muestren síntomas: acaban de abrir, tienen muchas reseñas pero no web, pagan anuncios, están contratando o su competencia sí tiene web. Fuera cadenas, franquicias y negocios en traspaso.</p></li>
+    <li><h3>Diagnóstico (10 minutos)</h3><p>En la ficha, <b>Hacer diagnóstico</b>. Busca como un cliente con los botones preparados, apunta los primeros que salen y contesta las tres preguntas: ¿le encuentro?, ¿le entiendo?, ¿puedo contactarle? Cada «No» es un fallo. Elige los tres que más clientes le cuestan.</p></li>
+    <li><h3>Explicar el diagnóstico</h3><p><b>Escribir mensaje</b>: lo que has visto, lo que le cuesta y una pregunta pequeña. Sin precios, sin enlaces y sin decir que haces webs. A primera hora o al final de la tarde.</p>
+      <ul><li>Si a los 3 días no contesta, un único <b>seguimiento</b> ofreciéndole un audio.</li><li>A los ${s.diasSinRespuesta} días sin respuesta, se descarta. El «no» muchas veces es «ahora no»: vuelve en unos meses con un diagnóstico nuevo.</li></ul></li>
+    <li><h3>Enseñar la demo</h3><p>Si dice que sí, prepara la demo arreglando sus tres fallos y envíala con <b>Enseñar la demo</b>, que le pregunta cuánto le deja una reforma.</p></li>
+    <li><h3>La receta</h3><p>Con ese número, <b>Ver la receta</b>: lo que hemos visto, la cuenta y dos opciones (básica y recomendada). El precio siempre después de la cuenta. Si te pide rebaja, no bajes la recomendada: para eso está la básica.</p></li>
+    <li><h3>Montar y entregar</h3><p>Cobra la mitad por adelantado, pide el material y ve marcando el <b>checklist de entrega</b>. Antes de publicar, apunta cuántas llamadas o mensajes le llegan al mes, para tener su caso con números.</p></li>
+    <li><h3>Revisiones</h3><p>Una al mes con números. Después de un buen mes, pide una recomendación concreta y el testimonio.</p></li>
   </ol>
-  <div class="rule"><b>Para no tener problemas:</b> el mensaje inicial es el único que se manda sin que te lo pidan. Que sea uno solo y personalizado. Si no contesta o dice que no, se descarta y no se le vuelve a escribir. No mandes muchos mensajes seguidos desde el mismo número para que WhatsApp no te lo bloquee.</div>
+  <div class="rule"><b>Para no tener problemas:</b> cada mensaje nombra un fallo real que has visto tú. Un solo seguimiento, y si dice que no, no se insiste. No mandes muchos mensajes seguidos desde el mismo número para que WhatsApp no te lo bloquee.</div>
   </div>`;
 }
 
@@ -687,7 +842,7 @@ function renderSettings(){
   <section class="sec"><h2>Plantillas de WhatsApp</h2>
     <p class="lead">Puedes usar estos huecos, que se rellenan solos con los datos de cada negocio:</p>
     <div class="ph">${PLACEHOLDERS.map(p => `<code>${p}</code>`).join('')}</div>
-    <p class="hint" style="margin:-6px 0 14px">{motivo} dice "todavía no tenéis página web" o "vuestra web podría sacaros bastante más partido", según la ficha.</p>
+    <p class="hint" style="margin:-6px 0 14px">{visto} y {cuesta} salen del primer fallo del diagnóstico; {receta}, de todo el diagnóstico.</p>
     ${Object.entries(TPL_INFO).map(([k, [t, h]]) => `<div class="tpl"><h3>${esc(t)}</h3><p class="hint">${esc(h)}</p><textarea data-tpl="${k}">${esc(s.plantillas[k])}</textarea></div>`).join('')}
     <button class="linkish" id="resetTpl">Restaurar las plantillas originales</button>
   </section>
