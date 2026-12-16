@@ -151,9 +151,15 @@ export function cuenta(dx){
   return `Si un cliente nuevo os deja ${eurN(v)} € y esto os trae solo ${n === 1 ? 'uno' : n} más al mes, son ${eurN(v * n)} € al mes: ${eurN(v * n * 12)} € al año.`;
 }
 
+export function precios(dx, s){
+  const desc = dx.pagoDiagnostico ? Number(s.precioDiagnostico) || 0 : 0;
+  const pb = Number(dx.precioBasica || s.precio) || 0, pr = Number(dx.precioRecomendada) || 0;
+  return { desc, pb: pb ? Math.round((pb - desc) * 100) / 100 : 0, pr: pr ? Math.round((pr - desc) * 100) / 100 : 0 };
+}
+const eur2 = n => Number.isInteger(n) ? eurN(n) : String(n.toFixed(2)).replace('.', ',');
 export function receta(it, dx, s){
   const f = elegidos(dx), fecha = new Date().toLocaleDateString('es-ES');
-  const pb = dx.precioBasica || s.precio, pr = dx.precioRecomendada;
+  const { desc, pb, pr } = precios(dx, s);
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
   const lineas = [
     `Receta para ${it.nombre} · ${fecha}`, '',
@@ -161,15 +167,16 @@ export function receta(it, dx, s){
     ...f.map((x, i) => `${i + 1}. ${cap(texto(dx, x, 'visto'))}. ${texto(dx, x, 'cuesta')}`), ''
   ];
   const c = cuenta(dx); if (c) lineas.push('La cuenta', c, '');
-  lineas.push('Opción básica: arregla lo más urgente', ...f.slice(0, 2).map(x => '• ' + texto(dx, x, 'cura')), `${eurN(pb)} €`, '');
+  lineas.push('Opción básica: arregla lo más urgente', ...f.slice(0, 2).map(x => '• ' + texto(dx, x, 'cura')), `${eur2(pb)} €`, '');
   lineas.push('Opción recomendada: arregla los tres fallos', ...f.map(x => '• ' + texto(dx, x, 'cura')), '• Revisión mensual con informe',
-    `${pr ? eurN(pr) + ' €' : '[precio]'} + ${eurN(it.cuota || s.cuota)} € al mes`);
+    `${pr ? eur2(pr) + ' €' : '[precio]'} + ${eurN(it.cuota || s.cuota)} € al mes`);
+  if (desc) lineas.push('', `Los dos precios ya tienen descontados los ${eur2(desc)} € del diagnóstico.`);
   return lineas.join('\n');
 }
 
 export function recetaHTML(it, dx, s){
   const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const f = elegidos(dx), pb = dx.precioBasica || s.precio, pr = dx.precioRecomendada, c = cuenta(dx);
+  const f = elegidos(dx), { desc, pb, pr } = precios(dx, s), c = cuenta(dx);
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Receta · ${esc(it.nombre)}</title>
 <style>
@@ -189,10 +196,29 @@ ol{padding-left:20px}li{margin:0 0 10px}li b{display:block}
 <h2>Lo que hemos visto</h2><ol>${f.map(x => `<li><b>${esc(cap(texto(dx, x, 'visto')))}.</b>${esc(texto(dx, x, 'cuesta'))}</li>`).join('')}</ol>
 ${c ? `<h2>La cuenta</h2><p class="cuenta">${esc(c)}</p>` : ''}
 <h2>Las dos opciones</h2><div class="ops">
-<div class="op"><h3>Opción básica</h3><small>Arregla lo más urgente</small><ul>${f.slice(0, 2).map(x => `<li>${esc(texto(dx, x, 'cura'))}</li>`).join('')}</ul><div class="precio">${esc(eurN(pb))} €</div></div>
-<div class="op rec"><span class="tag">La que recomendamos</span><h3>Opción recomendada</h3><small>Arregla los tres fallos</small><ul>${f.map(x => `<li>${esc(texto(dx, x, 'cura'))}</li>`).join('')}<li>Revisión mensual con informe</li></ul><div class="precio">${pr ? esc(eurN(pr)) + ' €' : '[precio]'} <small>+ ${esc(eurN(it.cuota || s.cuota))} € al mes</small></div></div>
+<div class="op"><h3>Opción básica</h3><small>Arregla lo más urgente</small><ul>${f.slice(0, 2).map(x => `<li>${esc(texto(dx, x, 'cura'))}</li>`).join('')}</ul><div class="precio">${esc(eur2(pb))} €</div></div>
+<div class="op rec"><span class="tag">La que recomendamos</span><h3>Opción recomendada</h3><small>Arregla los tres fallos</small><ul>${f.map(x => `<li>${esc(texto(dx, x, 'cura'))}</li>`).join('')}<li>Revisión mensual con informe</li></ul><div class="precio">${pr ? esc(eur2(pr)) + ' €' : '[precio]'} <small>+ ${esc(eurN(it.cuota || s.cuota))} € al mes</small></div></div>
 </div>
+${desc ? `<p class="sub">Los dos precios ya tienen descontados los ${esc(eur2(desc))} € del diagnóstico.</p>` : ''}
 <p class="firma">${esc(s.tuNombre || '')}</p>
 <button onclick="print()">Imprimir o guardar en PDF</button>
 </body></html>`;
+}
+
+export function oferta(it, dx, s){
+  const f = elegidos(dx), { desc, pb, pr } = precios(dx, s);
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const cuota = Number(it.cuota || s.cuota) || 0;
+  return {
+    fecha: new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }),
+    firma: s.marca || s.tuNombre || '', whatsapp: String(s.telefonoContacto || '').replace(/\D/g, '').replace(/^(?=[67]\d{8}$)/, '34'),
+    visto: f.map(x => ({ visto: cap(texto(dx, x, 'visto')), cuesta: texto(dx, x, 'cuesta') })),
+    cuenta: cuenta(dx), descuento: desc || 0,
+    opciones: [
+      { id: 'basica', titulo: 'Opción básica', sub: 'Arregla lo más urgente', items: f.slice(0, 2).map(x => texto(dx, x, 'cura')), precio: pb, cuota: 0 },
+      { id: 'recomendada', titulo: 'Opción recomendada', sub: 'Arregla los tres fallos', items: [...f.map(x => texto(dx, x, 'cura')), 'Revisión mensual con informe'], precio: pr, cuota }
+    ],
+    condiciones: String(s.condiciones || '').split('{cuota}').join(String(cuota)),
+    pago: s.datosPago || ''
+  };
 }

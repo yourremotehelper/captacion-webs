@@ -74,3 +74,40 @@ export function encontrar(lista, it){
   const n = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
   return lista.find(x => tel && x.telefono.slice(-9) === tel) || lista.find(x => n(x.nombre) === n(it.nombre));
 }
+
+// Fotos, reseñas, horario y dirección de su ficha, para montar la demo
+export async function detalles(key, it){
+  if (!key) throw new Error('Falta la clave de Google en Ajustes del panel.');
+  const mask = ['id','displayName','nationalPhoneNumber','formattedAddress','regularOpeningHours.weekdayDescriptions','photos','reviews','rating','userRatingCount','googleMapsUri'].map(f => 'places.' + f).join(',');
+  const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': mask },
+    body: JSON.stringify({ textQuery: `${it.nombre} ${it.ciudad || ''}`.trim(), languageCode: 'es', regionCode: 'ES', pageSize: 5 })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(mensajeError(j?.error));
+  const lista = (j.places || []).map((p, i) => ({ ...p, telefono: (p.nationalPhoneNumber || '').replace(/\s/g, ''), nombre: p.displayName?.text || '', id: p.id, pos: i + 1 }));
+  const p = encontrar(lista, it);
+  if (!p) throw new Error('No he encontrado su ficha en Google con ese nombre y teléfono.');
+  const fotos = [];
+  for (const ph of (p.photos || []).slice(0, 8)){
+    try{
+      const m = await fetch(`https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=1600&skipHttpRedirect=true&key=${encodeURIComponent(key)}`).then(x => x.json());
+      if (m.photoUri) fotos.push({ src: m.photoUri, pie: '', autor: ph.authorAttributions?.[0]?.displayName || '' });
+    }catch(e){}
+  }
+  const resenas = (p.reviews || []).filter(rv => rv.rating >= 4 && rv.text?.text).slice(0, 3)
+    .map(rv => ({ autor: rv.authorAttribution?.displayName || '', texto: rv.text.text.length > 320 ? rv.text.text.slice(0, 317).trim() + '…' : rv.text.text }));
+  const horario = resumirHorario(p.regularOpeningHours?.weekdayDescriptions || []);
+  return { fotos, resenas, horario, direccion: (p.formattedAddress || '').replace(/,\s*España$/, ''), valoracion: p.rating || '', numResenas: p.userRatingCount || '' };
+}
+function resumirHorario(dias){
+  if (!dias.length) return '';
+  const h = dias.map(x => x.split(': ').slice(1).join(': ').replace(/ | /g, ' ').trim());
+  const nombres = dias.map(x => x.split(': ')[0]);
+  if (h.slice(0, 5).every(x => x === h[0])){
+    const lv = `De lunes a viernes, ${h[0].replace(/–/g, ' a ')}`;
+    const sab = /cerrado/i.test(h[5]) ? '' : `. Sábados, ${h[5].replace(/–/g, ' a ')}`;
+    return lv + sab;
+  }
+  return dias.map((d, i) => `${nombres[i]}: ${h[i]}`).join(' · ');
+}

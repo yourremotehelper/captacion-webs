@@ -2,20 +2,41 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Solo las cuentas de Paula
+    function correo() { return request.auth.token.email.lower(); }
     function esPaula() {
-      return request.auth != null
-        && request.auth.token.email in ['your.remote.helper@gmail.com', 'pyecustomsshop@gmail.com'];
+      return request.auth != null && correo() in ['your.remote.helper@gmail.com', 'pyecustomsshop@gmail.com'];
+    }
+    function miembro(eq) {
+      return request.auth != null && exists(/databases/$(database)/documents/equipos/$(eq))
+        && correo() in get(/databases/$(database)/documents/equipos/$(eq)).data.miembros;
     }
 
-    match /usuarios/{uid}/negocios/{negocioId} {
-      allow read, write: if esPaula() && request.auth.uid == uid;
+    // Panel compartido: los miembros del equipo ven y editan lo mismo
+    match /equipos/{eq} {
+      allow read, update: if request.auth != null && correo() in resource.data.miembros;
+      allow create: if esPaula() && request.auth.uid == eq && correo() in request.resource.data.miembros;
+      match /{rest=**} {
+        allow read, write: if miembro(eq);
+      }
     }
-    match /usuarios/{uid}/ajustes/{ajusteId} {
+
+    // Página del cliente: se abre con un código secreto, sin cuenta.
+    // El cliente solo puede aceptar la propuesta y enviar el material.
+    match /clientes/{codigo} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if miembro(request.resource.data.equipo);
+      allow delete: if miembro(resource.data.equipo);
+      allow update: if miembro(resource.data.equipo)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['aceptacion', 'material', 'actualizadoCliente'])
+            && (!('material' in request.resource.data) || request.resource.data.material.size() < 40));
+    }
+
+    // Datos antiguos (antes del panel compartido), solo para copiarlos
+    match /usuarios/{uid}/{rest=**} {
       allow read, write: if esPaula() && request.auth.uid == uid;
     }
 
-    // Todo lo demás, cerrado.
     match /{document=**} {
       allow read, write: if false;
     }

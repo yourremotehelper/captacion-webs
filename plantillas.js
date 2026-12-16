@@ -34,7 +34,7 @@ export const DATOS_VACIOS = {
   telefono: '', whatsapp: '', email: '', direccion: '', horario: '', desde: '',
   servicios: ['integral', 'banos', 'cocinas', 'albanileria'], serviciosExtra: '',
   fotos: [], antes: '', despues: '', valoracion: '', numResenas: '', resenas: [],
-  mostrarProceso: true, mostrarMapa: true, tuNombre: 'Paula'
+  mostrarProceso: true, mostrarMapa: true, tuNombre: 'Paula', arreglos: []
 };
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -142,7 +142,8 @@ function flotante(c){
   return c.wa ? `<a class="wa-flotante" href="${waHref(c)}" target="_blank" rel="noopener" aria-label="Escribir por WhatsApp">${ICON_WA}</a>` : '';
 }
 function bannerDemo(d, c){
-  return `<div class="demo-bar" role="note">Propuesta de web para ${esc(c.nombre)}, preparada por ${esc(d.tuNombre || 'Paula')}. Textos, fotos y colores se pueden cambiar.</div>`;
+  const fix = (d.arreglos || []).filter(Boolean);
+  return `<div class="demo-bar" role="note">Propuesta de web para ${esc(c.nombre)}, preparada por ${esc(d.tuNombre || 'Paula')}. Textos, fotos y colores se pueden cambiar.${fix.length ? `<details class="demo-fix"><summary>Lo que arregla esta web</summary><ol>${fix.map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>` : ''}</div>`;
 }
 const SCRIPT = c => `<script>
 (function(){
@@ -924,6 +925,8 @@ ul,ol{list-style:none;margin:0;padding:0}
 .wa-flotante{position:fixed;right:18px;bottom:18px;width:56px;height:56px;border-radius:50%;background:#25D366;color:#fff;display:none;place-items:center;box-shadow:0 8px 24px -6px rgba(0,0,0,.4);z-index:30}
 .wa-flotante svg{width:28px;height:28px}
 .demo-bar{background:#FFF4C2;color:#3D3300;text-align:center;font:500 14px/1.4 system-ui,sans-serif;padding:9px 16px}
+.demo-fix{display:inline-block;margin-left:8px;text-align:left}.demo-fix summary{cursor:pointer;font-weight:700;text-decoration:underline;display:inline}
+.demo-fix[open]{display:block;max-width:640px;margin:8px auto 2px}.demo-fix ol{margin:8px 0 0;padding-left:22px}.demo-fix li{margin:3px 0}
 @media (max-width:820px){.cab nav .lnk{display:none}.contacto-grid{grid-template-columns:1fr}.galeria .grande{grid-column:auto;grid-row:auto}.galeria .grande img{aspect-ratio:4/3;height:auto}}
 @media (max-width:640px){.wa-flotante{display:grid}body{font-size:16px}.datos li{grid-template-columns:1fr;gap:2px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

@@ -1,9 +1,11 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { getFirestore, collection, doc, setDoc, getDoc, deleteDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+import { equipoDe, guardarMiembros } from './equipo.js?v=1797439634';
 import { firebaseConfig } from './firebase-config.js';
-import { buscar, autoDx, encontrar } from './places.js?v=1797433087';
-import { SINTOMAS, PREGUNTAS, FALLOS, getDx, candidatos, elegidos, texto, completo, receta, recetaHTML, cuenta, tieneWeb } from './diagnostico.js?v=1797433087';
+import { buscar, autoDx, encontrar } from './places.js?v=1797439634';
+import { oferta, precios } from './diagnostico.js?v=1797439634';
+import { SINTOMAS, PREGUNTAS, FALLOS, getDx, candidatos, elegidos, texto, completo, receta, recetaHTML, cuenta, tieneWeb } from './diagnostico.js?v=1797439634';
 
 /* ---------- Constantes ---------- */
 const STAGES = [
@@ -29,13 +31,14 @@ const CLOSED = ['entregada','descartado'];
 const CHECKLIST = [
   ['senal','Señal cobrada'],
   ['material','Material recibido (logo, fotos de trabajos, servicios, zona)'],
-  ['dominio','Dominio comprado o transferido'],
-  ['hosting','Hosting preparado'],
+  ['dominio','Dominio comprado o transferido, a nombre del cliente'],
+  ['hosting','Repositorio propio en GitHub creado y con acceso del token'],
   ['montada','Web montada con su contenido definitivo'],
   ['form','Formulario de contacto / presupuesto probado'],
   ['legal','Aviso legal, privacidad y cookies'],
   ['seo','Ficha de Google enlazada y SEO básico (títulos, descripción)'],
   ['revision','Revisión del cliente y cambios hechos'],
+  ['base','Apuntado el punto de partida: llamadas y mensajes al mes antes de la web'],
   ['publicada','Web publicada en su dominio'],
   ['cobrado','Pago final cobrado'],
   ['accesos','Accesos entregados al cliente']
@@ -53,12 +56,23 @@ const DEFAULT_SETTINGS = {
   objetivoVentas: 3,
   mensajesDia: 5,
   diasSinRespuesta: 7,
+  marca: '', telefonoContacto: '', precioDiagnostico: 10.99, datosPago: '',
+  condiciones: `1. Qué incluye: el diseño y montaje de la web de la opción elegida, adaptada al móvil, con vuestros textos, fotos y datos de contacto, publicada en vuestro dominio. El alojamiento de la web está incluido.
+2. Plazo: la web estará lista en un máximo de 10 días laborables desde que recibamos todo el material.
+3. Pago: 50 % al aceptar la propuesta y 50 % al entregar la web, antes de publicarla en vuestro dominio.
+4. Cambios: incluye dos rondas de cambios sobre la primera versión. Las secciones nuevas o los cambios posteriores se presupuestan aparte.
+5. Dominio: queda siempre a vuestro nombre. Si no tenéis, os ayudamos a registrarlo; su coste anual va aparte.
+6. Mantenimiento (solo en la opción recomendada): {cuota} € al mes, sin permanencia. Incluye la revisión mensual con informe, pequeños cambios y que la web siga funcionando. Se cancela avisando con 15 días.
+7. Material: si en 30 días no recibimos el material necesario, la señal cubre el trabajo hecho hasta entonces.`,
   plantillas: {
     diagnostico: '{saludo}, soy {minombre}.\n\nHe buscado "{busqueda}" como lo haría un cliente, y {visto}.\n\n{cuesta}\n\n¿Te enseño en cinco minutos cómo se arregla?',
     diagnosticoAnuncios: '{saludo}, soy {minombre}.\n\nHe visto que tenéis anuncios en Google para "{busqueda}". Cuando alguien hace clic, se encuentra con que {visto}.\n\nEsa persona ya os ha costado dinero, y se va sin pediros nada.\n\n¿Te enseño en cinco minutos lo que cambiaría?',
     seguimiento: '{saludo}, te escribí el {fechaMensaje} por lo que vi al buscar "{busqueda}". Sé que estáis a tope en obra.\n\n¿Te viene mejor que te lo cuente en un audio de un minuto?',
     ensenar: '¡Genial! Aquí tienes cómo quedaría, ya con lo que te comenté arreglado: {demo}\n\nUna pregunta para hacerte la cuenta: más o menos, ¿cuánto os deja de media una reforma?',
     receta: '{receta}',
+    propuesta: 'Aquí tienes la propuesta por escrito, con las dos opciones y las condiciones: {enlaceCliente}\n\nSi te encaja, la aceptas ahí mismo, y en el mismo enlace nos mandas lo que necesitamos para montarla.',
+    informe: '{saludo}, aquí va el resumen de este mes:\n\n{informe}\n\nCualquier cosa que queráis cambiar o añadir, me decís.',
+    testimonio: '{saludo}, me alegro mucho de que la web esté funcionando así de bien.\n\nDos favores: ¿me escribirías un par de frases contando cómo os ha ido, para enseñárselo a otros clientes? Y si conoces a alguien con un negocio al que le pase lo mismo que os pasaba a vosotros, me encantaría que me lo presentaras.',
     inicial: 'Hola, ¿qué tal? Soy {minombre}. He visto {negocio} en Google y me ha llamado la atención que {motivo}. Me he tomado la libertad de prepararos una propuesta de web, sin ningún compromiso. ¿Os la paso para que le echéis un vistazo?',
     demo: '¡Genial! Aquí la tenéis: {demo}\n\nLa he hecho con la información de vuestra ficha de Google, así que textos, fotos y colores se pueden cambiar todo lo que queráis. Si os gusta, os la dejo publicada con vuestro dominio por {precio} €. Cualquier duda me decís 😊',
     recordatorio: 'Hola, ¿pudisteis ver la web? Si queréis cambiar algo me decís y os lo ajusto sin problema.',
@@ -72,11 +86,14 @@ const TPL_INFO = {
   seguimiento: ['Seguimiento a los 3 días', 'Solo uno, y ofreciendo un audio.'],
   ensenar: ['Enseñar la demo', 'Cuando ha dicho que sí. Le pregunta cuánto le deja una reforma para hacer la cuenta.'],
   receta: ['Receta', 'Lo que hemos visto, la cuenta y las dos opciones. Se escribe sola desde el diagnóstico.'],
+  propuesta: ['Propuesta y material (enlace)', 'Su página para aceptar las condiciones y mandaros el material.'],
+  informe: ['Informe mensual', 'El resumen del mes comparado con antes de la web.'],
+  testimonio: ['Testimonio y recomendación', 'Después de un buen mes.'],
   recordatorio: ['Recordatorio (una sola vez)', 'Solo si ya recibieron la demo y no han dicho nada en unos días.'],
   vendida: ['Venta cerrada', 'Para pedir el material.'],
   entrega: ['Entrega', 'Al publicar la web, con la oferta de mantenimiento.']
 };
-const PLACEHOLDERS = ['{saludo}','{negocio}','{contacto}','{ciudad}','{busqueda}','{visto}','{cuesta}','{fechaMensaje}','{demo}','{precio}','{cuota}','{dominio}','{minombre}','{receta}'];
+const PLACEHOLDERS = ['{enlaceCliente}','{informe}','{saludo}','{negocio}','{contacto}','{ciudad}','{busqueda}','{visto}','{cuesta}','{fechaMensaje}','{demo}','{precio}','{cuota}','{dominio}','{minombre}','{receta}'];
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -119,17 +136,20 @@ if (!LOCAL){
 const provider = LOCAL ? null : new GoogleAuthProvider();
 
 const Store = {
-  user: null, items: [], settings: structuredClone(DEFAULT_SETTINGS), unsub: [],
-  start(user){
+  user: null, items: [], settings: structuredClone(DEFAULT_SETTINGS), unsub: [], equipo: null, base: '',
+  async start(user){
     this.user = user;
     if (LOCAL){
       try{ this.items = JSON.parse(localStorage.getItem('cw-items') || '[]'); }catch(e){ this.items = []; }
       try{ this.settings = mergeSettings(JSON.parse(localStorage.getItem('cw-settings') || '{}')); }catch(e){}
       render(); return;
     }
-    const base = `usuarios/${user.uid}`;
+    try{ this.equipo = await equipoDe(db, user); }
+    catch(e){ signOut(auth).finally(() => renderLogin('Esta cuenta de Google no tiene acceso al panel. Pide que te añadan en Ajustes → Equipo.')); return; }
+    const base = this.base = this.equipo.base;
     this.unsub.push(onSnapshot(collection(db, base, 'negocios'), snap => {
       this.items = snap.docs.map(d => d.data()); render(true);
+      if (!this._synced){ this._synced = true; this.items.filter(i => i.clienteToken && !CLOSED.includes(i.etapa) && !(i.aceptacion && i.material)).forEach(i => syncCliente(i)); }
     }, err => {
       if (err.code === 'permission-denied'){ signOut(auth).finally(() => renderLogin('Esta cuenta de Google no tiene acceso. Revisa las reglas de Firestore (ver README).')); }
       else toast('Error al leer los datos: ' + err.code);
@@ -145,18 +165,18 @@ const Store = {
     const i = this.items.findIndex(x => x.id === item.id);
     if (i >= 0) this.items[i] = item; else this.items.push(item);
     if (LOCAL){ localStorage.setItem('cw-items', JSON.stringify(this.items)); return; }
-    try{ await setDoc(doc(db, `usuarios/${this.user.uid}/negocios`, item.id), JSON.parse(JSON.stringify(item))); }
+    try{ await setDoc(doc(db, `${this.base}/negocios`, item.id), JSON.parse(JSON.stringify(item))); }
     catch(e){ toast('No se ha podido guardar: ' + (e.code || e.message)); }
   },
   async remove(id){
     this.items = this.items.filter(i => i.id !== id);
     if (LOCAL){ localStorage.setItem('cw-items', JSON.stringify(this.items)); return; }
-    try{ await deleteDoc(doc(db, `usuarios/${this.user.uid}/negocios`, id)); }catch(e){ toast('No se ha podido eliminar.'); }
+    try{ await deleteDoc(doc(db, `${this.base}/negocios`, id)); }catch(e){ toast('No se ha podido eliminar.'); }
   },
   async saveSettings(s){
     this.settings = s;
     if (LOCAL){ localStorage.setItem('cw-settings', JSON.stringify(s)); return; }
-    try{ await setDoc(doc(db, `usuarios/${this.user.uid}/ajustes`, 'general'), JSON.parse(JSON.stringify(s))); }
+    try{ await setDoc(doc(db, `${this.base}/ajustes`, 'general'), JSON.parse(JSON.stringify(s))); }
     catch(e){ toast('No se han podido guardar los ajustes.'); }
   }
 };
@@ -198,6 +218,7 @@ function fill(tpl, item){
   const map = {
     '{saludo}': item.contacto ? `Hola ${item.contacto}` : 'Hola', '{busqueda}': dx.busqueda,
     '{visto}': f1 ? texto(dx, f1, 'visto') : '[lo que has visto]', '{cuesta}': f1 ? texto(dx, f1, 'cuesta') : '[lo que le cuesta]',
+    '{enlaceCliente}': item.clienteToken ? enlaceCliente(item) : '[crea primero el enlace en la ficha]', '{informe}': textoInforme(item),
     '{fechaMensaje}': item.fechas?.mensaje ? fmtDay(item.fechas.mensaje).slice(0, 5) : '[día]', '{receta}': receta(item, dx, s),
     '{negocio}': item.nombre || '', '{contacto}': item.contacto || '', '{ciudad}': item.ciudad || '', '{motivo}': motivo,
     '{demo}': item.demoUrl || '[enlace de la demo]', '{precio}': item.precio || s.precio, '{cuota}': item.cuota || s.cuota,
@@ -221,6 +242,14 @@ function itemAlerts(i){
   else if (i.etapa === 'contactado' && !seguido && i.proxSeguimiento && i.proxSeguimiento <= isoDay()) out.push(['warn', 'Toca seguimiento']);
   else if (i.etapa !== 'contactado' && i.proxSeguimiento && !CLOSED.includes(i.etapa) && i.proxSeguimiento <= isoDay()) out.push(['warn', i.etapa === 'demo' ? 'Toca recordatorio' : 'Seguimiento hoy']);
   if (i.etapa === 'interesado') out.push(['warn', 'Preparar demo']);
+  if (i.aceptacion && !['vendida','entregada'].includes(i.etapa)) out.push(['ok', 'Ha aceptado: cobra la señal']);
+  if (i.material && i.etapa === 'vendida' && !i.checklist?.material) out.push(['ok', 'Material recibido']);
+  if (i.etapa === 'entregada' && i.mantenimiento){
+    const ult = (i.informes || []).map(x => x.mes).sort().at(-1);
+    const mesPasado = new Date(); mesPasado.setMonth(mesPasado.getMonth() - 1);
+    if (!ult || ult < mesPasado.toISOString().slice(0, 7)) out.push(['warn', 'Toca informe mensual']);
+    if (mejora(i) > 0 && !(i.historial || []).some(h => h.texto === 'Testimonio pedido')) out.push(['ok', 'Pide el testimonio']);
+  }
   if (i.etapa === 'vendida'){ const done = CHECKLIST.filter(([k]) => i.checklist?.[k]).length; out.push(['ok', `Checklist ${done}/${CHECKLIST.length}`]); }
   if (i.mantenimiento && i.etapa === 'entregada') out.push(['ok', `Mant. ${eur(i.cuota)}/mes`]);
   return out;
@@ -398,6 +427,7 @@ function openWhatsApp(it, key){
     if (dx.sintomas.includes('anuncios')) key = 'diagnosticoAnuncios';
   }
   if (key === 'receta' && !completo(dx)) return toast('Primero haz el diagnóstico.');
+  if (key === 'propuesta' && !it.clienteToken) return toast('Primero crea el enlace para el cliente en la ficha.');
   const text = fill(s.plantillas[key], it);
   const [title] = TPL_INFO[key];
   const after = {
@@ -406,6 +436,9 @@ function openWhatsApp(it, key){
     seguimiento: [null, 'Seguimiento enviado'],
     ensenar: ['demo', 'Demo enseñada'],
     receta: [null, 'Receta enviada'],
+    propuesta: [null, 'Propuesta enviada'],
+    informe: [null, 'Informe mensual enviado'],
+    testimonio: [null, 'Testimonio pedido'],
     inicial: ['contactado', 'Mensaje inicial enviado'],
     demo: ['demo', 'Demo enviada'],
     recordatorio: [null, 'Recordatorio enviado'],
@@ -559,11 +592,13 @@ function renderDetail(it){
           <label>Cuota: <input id="sCuota" type="number" min="0" step="5" value="${esc(it.cuota)}" style="width:90px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--bg)"> €/mes</label></div>
       </section>` : ''}
 
+      ${['interesado','demo','vendida','entregada'].includes(it.etapa) || it.clienteToken ? clienteSection(it) : ''}
       ${showChecklist ? `<section class="sec"><h2>Checklist de entrega</h2>
-        <p class="lead">${done} de ${CHECKLIST.length} hechos</p>
+        <p class="lead">${done} de ${CHECKLIST.length} hechos · <button class="linkish" id="guiaDominio" type="button">Cómo conectar su dominio</button></p>
         ${CHECKLIST.map(([k, l]) => `<label class="item ${it.checklist?.[k] ? 'ok' : ''}" style="cursor:pointer"><input type="checkbox" class="sr" data-check="${k}" ${it.checklist?.[k] ? 'checked' : ''}><span class="box">${it.checklist?.[k] ? '✓' : ''}</span><span class="lbl">${esc(l)}</span><span></span></label>`).join('')}
       </section>` : ''}
 
+      ${['vendida','entregada'].includes(it.etapa) ? revisionSection(it) : ''}
       ${!['detectado','contactado'].includes(it.etapa) ? `<details class="dxwrap"><summary>Ver el diagnóstico</summary>${dxSection(it)}</details>` : ''}
       <section class="sec"><h2>Datos del negocio</h2>${businessFields(it)}
         <p style="margin-top:12px"><button class="btn primary" id="saveBiz">Guardar datos</button></p></section>
@@ -590,8 +625,10 @@ function renderDetail(it){
   </div>`;
 
   const r = $('#app');
-  mountDx(it);
-  $('#back').onclick = () => { view.id = null; render(); };
+  mountDx(it); mountCliente(it); mountRevision(it);
+  const gd = $('#guiaDominio'); if (gd) gd.onclick = guiaDominio;
+  if (it.clienteToken && fichaSync !== it.id){ fichaSync = it.id; syncCliente(it).then(c => { if (c && view.id === it.id) render(); }); }
+  $('#back').onclick = () => { view.id = null; fichaSync = null; render(); };
   $('#stageSel').onchange = e => moveTo(it, e.target.value);
   $$('[data-act]', r).forEach(b => b.onclick = () => {
     const a = b.dataset.act;
@@ -691,6 +728,7 @@ function dxSection(it){
       <div class="f"><label for="dxPb">Opción básica (€)</label><input id="dxPb" type="number" min="0" step="10" data-dx="precioBasica" value="${esc(dx.precioBasica)}" placeholder="${Store.settings.precio}"></div>
       <div class="f"><label for="dxPr">Opción recomendada (€)</label><input id="dxPr" type="number" min="0" step="10" data-dx="precioRecomendada" value="${esc(dx.precioRecomendada)}" placeholder="Según lo que añadas"></div>
     </div>
+    <label class="dxpick" style="margin-top:10px"><input type="checkbox" data-dx-bool="pagoDiagnostico" ${dx.pagoDiagnostico ? 'checked' : ''}> Viene del diagnóstico de pago: descontar ${esc(String(Store.settings.precioDiagnostico).replace('.', ','))} € de los dos precios</label>
     ${cuenta(dx) ? `<p class="dxcuenta">${esc(cuenta(dx))}</p>` : ''}
     <div class="acts" style="justify-content:flex-start;margin-top:16px">
       <button class="btn primary" data-dxact="msg" ${picks.length ? '' : 'disabled'}>Escribir mensaje</button>
@@ -701,6 +739,7 @@ function dxSection(it){
 function readDx(root, it){
   const dx = getDx(it);
   $$('[data-dx]', root).forEach(el => { dx[el.dataset.dx] = el.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim(); });
+  $$('[data-dx-bool]', root).forEach(el => dx[el.dataset.dxBool] = el.checked);
   dx.sintomas = $$('[data-sint]', root).filter(c => c.checked).map(c => c.dataset.sint);
   $$('[data-comp]', root).forEach(el => dx.comp[Number(el.dataset.comp)] = el.value.trim());
   $$('[data-resp]:checked', root).forEach(el => dx.resp = { ...dx.resp, [el.dataset.resp]: el.value });
@@ -832,6 +871,152 @@ function openReceta(it){
   });
 }
 
+/* ---------- Página del cliente: propuesta y material ---------- */
+let fichaSync = null;
+const nuevoToken = () => { const a = new Uint8Array(15); crypto.getRandomValues(a); return [...a].map(b => b.toString(36).padStart(2, '0')).join('').slice(0, 24); };
+function enlaceCliente(it){ return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}cliente.html?c=${it.clienteToken}${LOCAL ? '#local' : ''}`; }
+const Clientes = {
+  async leer(t){
+    if (LOCAL) return (JSON.parse(localStorage.getItem('cw-clientes') || '{}'))[t] || null;
+    const snap = await getDoc(doc(db, 'clientes', t)); return snap.exists() ? snap.data() : null;
+  },
+  async guardar(t, data){
+    if (LOCAL){ const all = JSON.parse(localStorage.getItem('cw-clientes') || '{}'); all[t] = { ...(all[t] || {}), ...data }; localStorage.setItem('cw-clientes', JSON.stringify(all)); return; }
+    await setDoc(doc(db, 'clientes', t), JSON.parse(JSON.stringify(data)), { merge: true });
+  }
+};
+async function syncCliente(it){
+  try{
+    const c = await Clientes.leer(it.clienteToken); if (!c) return false;
+    let cambio = false;
+    if (c.aceptacion && JSON.stringify(c.aceptacion) !== JSON.stringify(it.aceptacion)){
+      it.aceptacion = c.aceptacion; cambio = true;
+      const op = c.oferta?.opciones?.find(o => o.id === c.aceptacion.opcion);
+      log(it, `Propuesta aceptada por ${c.aceptacion.nombre}: ${op?.titulo || c.aceptacion.opcion}`);
+      if (op){ it.precio = op.precio || it.precio; if (op.cuota){ it.mantenimiento = true; it.cuota = op.cuota; } }
+      addAgreementQuiet(it, `Ha aceptado la ${op?.titulo.toLowerCase() || 'propuesta'}${op?.precio ? ' por ' + op.precio + ' €' : ''}${op?.cuota ? ' + ' + op.cuota + ' €/mes' : ''}. Facturar a: ${[c.aceptacion.empresa, c.aceptacion.direccion].filter(Boolean).join(', ') || 'sin datos'}.`);
+    }
+    if (c.material && JSON.stringify(c.material) !== JSON.stringify(it.material)){
+      it.material = c.material; cambio = true; log(it, 'El cliente ha enviado el material');
+      if (c.material.dominioNombre && !it.dominio) it.dominio = c.material.dominioNombre;
+    }
+    if (cambio) await Store.save(it);
+    return cambio;
+  }catch(e){ return false; }
+}
+function addAgreementQuiet(it, texto){ it.acuerdos = [{ id: uid(), fecha: isoDay(), texto }, ...(it.acuerdos || [])]; }
+async function crearEnlace(it){
+  const dx = getDx(it), s = Store.settings;
+  if (!completo(dx)) return toast('Primero haz el diagnóstico: la propuesta sale de ahí.');
+  if (!precios(dx, s).pr) return toast('Pon el precio de la opción recomendada en el diagnóstico (La cuenta).');
+  if (it.aceptacion) return toast('Ya la ha aceptado: no se puede cambiar la propuesta.');
+  const nueva = !it.clienteToken;
+  if (nueva) it.clienteToken = nuevoToken();
+  try{
+    await Clientes.guardar(it.clienteToken, { equipo: Store.equipo?.id || 'local', negocio: it.id, nombre: it.nombre, ...(nueva ? { creado: Date.now() } : {}), oferta: oferta(it, dx, s) });
+    log(it, nueva ? 'Enlace para el cliente creado' : 'Propuesta del enlace actualizada'); await Store.save(it); render();
+    toast(nueva ? 'Enlace creado' : 'Propuesta actualizada');
+  }catch(e){ if (nueva) delete it.clienteToken; toast('No se ha podido crear el enlace: ' + (e.code || e.message)); }
+}
+function clienteSection(it){
+  const a = it.aceptacion, m = it.material;
+  const MAT = [['nombreComercial','Nombre'],['servicios','Servicios'],['zonas','Zonas'],['desde','Desde'],['diferencia','Qué les diferencia'],['horario','Horario'],['whatsapp','WhatsApp'],['email','Correo'],['redes','Redes'],['fotosEnlace','Fotos y logo'],['dominioNombre','Dominio'],['notas','Notas']];
+  return `<section class="sec" id="cliSec"><h2>Propuesta y material</h2>
+    ${it.clienteToken ? `<p class="lead">Su página para aceptar la propuesta y mandaros el material. Se mira sola cada vez que abres esta ficha.</p>
+      <div class="f"><label for="cliLink">Enlace</label><input id="cliLink" readonly value="${esc(enlaceCliente(it))}"></div>
+      <div class="acts" style="justify-content:flex-start;margin-top:10px">
+        <button class="btn primary" data-wa="propuesta">Enviárselo por WhatsApp</button>
+        <button class="btn" id="cliCopy">Copiar</button>
+        <a class="btn" href="${esc(enlaceCliente(it))}" target="_blank" rel="noopener">Ver su página</a>
+        ${a ? '' : '<button class="btn" id="cliUpd">Actualizar con el diagnóstico</button>'}
+        <button class="btn ghost" id="cliSync">Comprobar ahora</button>
+      </div>
+      <div class="cli-st"><span class="${a ? 'ok' : ''}">${a ? `✓ Aceptada el ${fmtDay(new Date(a.fecha).toISOString().slice(0, 10))} por ${esc(a.nombre)}` : 'Propuesta sin aceptar'}</span>
+        <span class="${m ? 'ok' : ''}">${m ? `✓ Material recibido el ${fmtDay(new Date(m.fecha).toISOString().slice(0, 10))}` : 'Material sin enviar'}</span></div>
+      ${a ? `<dl class="kv" style="margin-top:12px"><dt>Facturar a</dt><dd>${esc([a.empresa, a.direccion].filter(Boolean).join(' · ') || '—')}</dd></dl>` : ''}
+      ${m ? `<details style="margin-top:10px"><summary>Lo que ha mandado</summary><dl class="kv" style="margin-top:8px">${MAT.filter(([k]) => m[k]).map(([k, l]) => `<dt>${l}</dt><dd>${k === 'fotosEnlace' && /^https?:/.test(m[k]) ? `<a href="${esc(m[k])}" target="_blank" rel="noopener">${esc(m[k])}</a>` : esc(m[k])}</dd>`).join('')}</dl>
+        <p class="hint">Al abrir su web en el generador, estos datos rellenan los campos vacíos.</p></details>` : ''}`
+    : `<p class="lead">Crea su página: verá lo que hemos visto, la cuenta, las dos opciones con precio y las condiciones. La acepta ahí mismo y os manda el material en el mismo enlace.</p>
+      <button class="btn primary" id="cliNew">Crear enlace para el cliente</button>`}
+  </section>`;
+}
+function mountCliente(it){
+  const n = $('#cliNew'); if (n) n.onclick = () => crearEnlace(it);
+  const u = $('#cliUpd'); if (u) u.onclick = () => crearEnlace(it);
+  const c = $('#cliCopy'); if (c) c.onclick = async () => { try{ await navigator.clipboard.writeText(enlaceCliente(it)); toast('Enlace copiado'); }catch(e){ toast('No se ha podido copiar'); } };
+  const sy = $('#cliSync'); if (sy) sy.onclick = async () => { const ch = await syncCliente(it); render(); toast(ch ? 'Hay novedades del cliente' : 'Nada nuevo todavía'); };
+  $$('#cliSec [data-wa]').forEach(b => b.onclick = () => openWhatsApp(it, b.dataset.wa));
+}
+
+/* ---------- Revisión mensual ---------- */
+function mejora(it){
+  const b = it.base, ult = (it.informes || []).slice().sort((x, y) => x.mes.localeCompare(y.mes)).at(-1);
+  if (!b || !ult) return 0;
+  return ((+ult.llamadas || 0) + (+ult.mensajes || 0)) - ((+b.llamadas || 0) + (+b.mensajes || 0));
+}
+const nombreMes = m => new Date(m + '-15').toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+function textoInforme(it){
+  const b = it.base || {}, ult = (it.informes || []).slice().sort((x, y) => x.mes.localeCompare(y.mes)).at(-1);
+  if (!ult) return '[apunta primero los datos del mes]';
+  const linea = (l, v, a) => `• ${l}: ${v || 0}${a !== '' && a != null ? ` (antes de la web: ${a})` : ''}`;
+  return [`${nombreMes(ult.mes).replace(/^./, c => c.toUpperCase())}`,
+    linea('Llamadas', ult.llamadas, b.llamadas), linea('Mensajes y formularios', ult.mensajes, b.mensajes),
+    ult.presupuestos ? `• Presupuestos pedidos: ${ult.presupuestos}` : '', ult.notas ? `\nQué hemos hecho: ${ult.notas}` : ''].filter(Boolean).join('\n');
+}
+function revisionSection(it){
+  const b = it.base || {}, inf = (it.informes || []).slice().sort((x, y) => y.mes.localeCompare(x.mes));
+  const mes = new Date().toISOString().slice(0, 7);
+  return `<section class="sec" id="revSec"><h2>Punto de partida y revisiones</h2>
+    <p class="lead">Antes de publicar, pregúntale cuántas llamadas y mensajes le llegan al mes. Sin ese número no hay informe ni caso de éxito.</p>
+    <div class="fields">
+      <div class="f"><label for="bLl">Llamadas al mes antes de la web</label><input id="bLl" type="number" min="0" value="${esc(b.llamadas ?? '')}"></div>
+      <div class="f"><label for="bMs">Mensajes al mes antes de la web</label><input id="bMs" type="number" min="0" value="${esc(b.mensajes ?? '')}"></div>
+    </div>
+    ${it.etapa === 'entregada' || inf.length ? `<h3 style="font-size:14px;margin:18px 0 8px">Datos de un mes</h3>
+    <div class="fields">
+      <div class="f"><label for="rMes">Mes</label><input id="rMes" type="month" value="${mes}"></div>
+      <div class="f"><label for="rLl">Llamadas</label><input id="rLl" type="number" min="0"></div>
+      <div class="f"><label for="rMs">Mensajes y formularios</label><input id="rMs" type="number" min="0"></div>
+      <div class="f"><label for="rPr">Presupuestos pedidos</label><input id="rPr" type="number" min="0"></div>
+      <div class="f" style="grid-column:1/-1"><label for="rNt">Qué hemos hecho este mes</label><input id="rNt" placeholder="Fotos nuevas de la obra de la calle Mayor, respuesta a 3 reseñas…"></div>
+    </div>
+    <div class="acts" style="justify-content:flex-start;margin-top:10px"><button class="btn" id="rAdd">Apuntar el mes</button>${inf.length ? '<button class="btn primary" data-wa="informe">Enviar el informe</button>' : ''}${mejora(it) > 0 ? '<button class="btn" data-wa="testimonio">Pedir testimonio</button>' : ''}</div>
+    ${inf.length ? `<ul class="log" style="margin-top:12px">${inf.map(x => `<li><time>${esc(nombreMes(x.mes))}</time><span>${+x.llamadas || 0} llamadas · ${+x.mensajes || 0} mensajes${x.presupuestos ? ` · ${x.presupuestos} presupuestos` : ''}</span></li>`).join('')}</ul>` : ''}` : ''}
+  </section>`;
+}
+function mountRevision(it){
+  const sec = $('#revSec'); if (!sec) return;
+  ['bLl', 'bMs'].forEach(id => { $('#' + id).onchange = () => {
+    it.base = { llamadas: $('#bLl').value, mensajes: $('#bMs').value, fecha: isoDay() };
+    if (it.base.llamadas !== '' || it.base.mensajes !== '') it.checklist = { ...(it.checklist || {}), base: true };
+    Store.save(it); toast('Punto de partida guardado');
+  }; });
+  const add = $('#rAdd'); if (add) add.onclick = () => {
+    const mes = $('#rMes').value; if (!mes) return toast('Elige el mes.');
+    const e = { mes, llamadas: $('#rLl').value, mensajes: $('#rMs').value, presupuestos: $('#rPr').value, notas: $('#rNt').value.trim() };
+    it.informes = [...(it.informes || []).filter(x => x.mes !== mes), e];
+    log(it, `Datos de ${nombreMes(mes)} apuntados`); Store.save(it); render(); toast('Mes apuntado');
+  };
+  $$('#revSec [data-wa]').forEach(b => b.onclick = () => openWhatsApp(it, b.dataset.wa));
+}
+function guiaDominio(){
+  const c = (() => { try{ return JSON.parse(localStorage.getItem('gen-github') || '{}'); }catch(e){ return {}; } })();
+  const owner = (c.owner || 'yourremotehelper').toLowerCase();
+  openDialog(`<div class="dlg-head"><h2>Cómo conectar su dominio</h2><p>La web final va en un repositorio propio para cada cliente. Son unos 15 minutos.</p></div>
+    <div class="dlg-body guia"><ol>
+      <li><b>Dominio.</b> Si no tiene, regístralo a su nombre (DonDominio, Dinahosting, IONOS…). Si ya tiene, pídele acceso al panel donde lo compró.</li>
+      <li><b>Repositorio.</b> En GitHub, crea un repositorio público con un nombre como <code>reformas-ejemplo</code>. En la clave del generador (Settings → Developer settings → Fine-grained tokens), añádele acceso a ese repositorio.</li>
+      <li><b>Publicar.</b> En el generador marca <i>Versión final</i>, escribe el repositorio y su dominio (con www) y pulsa Publicar. Se crea solo el archivo CNAME.</li>
+      <li><b>Activar Pages.</b> En el repositorio: Settings → Pages → Branch <code>main</code> / root → Save. En <i>Custom domain</i> debe salir su dominio.</li>
+      <li><b>DNS.</b> En el panel del dominio, añade:
+        <ul><li>Un registro <b>CNAME</b>: nombre <code>www</code>, valor <code>${esc(owner)}.github.io</code></li>
+        <li>Cuatro registros <b>A</b> para el dominio sin www (<code>@</code>): <code>185.199.108.153</code>, <code>185.199.109.153</code>, <code>185.199.110.153</code> y <code>185.199.111.153</code></li></ul></li>
+      <li><b>Esperar y HTTPS.</b> Tarda de minutos a 24 horas. Cuando GitHub lo detecte, marca <i>Enforce HTTPS</i> en Settings → Pages.</li>
+      <li><b>Comprobar.</b> Abre en el móvil su dominio con y sin www: tiene que salir la web con el candado.</li>
+    </ol></div>
+    <div class="dlg-foot"><span></span><button class="btn primary" data-close>Entendido</button></div>`);
+}
+
 /* ---------- Resumen ---------- */
 function renderStats(){
   const range = view.statsRange, m = thisMonth();
@@ -917,6 +1102,21 @@ function renderSettings(){
     <div class="f"><label for="aMsg">Mensajes iniciales al día</label><input id="aMsg" type="number" min="1" value="${s.mensajesDia}"></div>
     <div class="f"><label for="aDias">Días sin respuesta para descartar</label><input id="aDias" type="number" min="1" value="${s.diasSinRespuesta}"></div>
   </div></section>
+  ${LOCAL ? '' : `<section class="sec"><h2>Equipo</h2>
+    <p class="lead">Las personas de esta lista ven y editan los mismos negocios. Entran con su cuenta de Google en esta misma dirección.</p>
+    <div class="f"><label for="aEquipo">Correos de Google (uno por línea)</label><textarea id="aEquipo" rows="3">${esc((Store.equipo?.miembros || []).join('\n'))}</textarea></div>
+    <div class="acts" style="justify-content:flex-start;margin-top:10px"><button class="btn" id="saveEquipo">Guardar equipo</button></div>
+  </section>`}
+  <section class="sec"><h2>Propuesta para el cliente</h2>
+    <p class="lead">Sale en la página que recibe cada cliente para aceptar la propuesta. Pide a vuestra gestoría que revise las condiciones.</p>
+    <div class="fields">
+      <div class="f"><label for="aMarca">Nombre que firma la propuesta</label><input id="aMarca" value="${esc(s.marca || '')}" placeholder="${esc(s.tuNombre)}"></div>
+      <div class="f"><label for="aTelC">WhatsApp para recibir fotos</label><input id="aTelC" type="tel" value="${esc(s.telefonoContacto || '')}" placeholder="600 000 000"></div>
+      <div class="f"><label for="aPDiag">Precio del diagnóstico de pago (€)</label><input id="aPDiag" type="number" min="0" step="0.01" value="${esc(s.precioDiagnostico)}"></div>
+      <div class="f" style="grid-column:1/-1"><label for="aPago">Datos de pago (salen cuando acepta)</label><textarea id="aPago" rows="3" placeholder="Transferencia a ES00 0000… a nombre de… o Bizum al 600 000 000. Concepto: nombre del negocio.">${esc(s.datosPago || '')}</textarea></div>
+      <div class="f" style="grid-column:1/-1"><label for="aCond">Condiciones</label><textarea id="aCond" rows="10">${esc(s.condiciones || '')}</textarea><span class="hint">{cuota} se cambia por la cuota de cada cliente.</span></div>
+    </div>
+  </section>
   <section class="sec"><h2>Google (búsqueda y diagnóstico automático)</h2>
     <p class="lead">Pega aquí la clave de la Places API (New). Solo funciona desde esta web.</p>
     <div class="fields"><div class="f" style="grid-column:1/-1"><label for="aKey">Clave de Google</label><input id="aKey" type="password" autocomplete="off" value="${esc(s.placesKey || '')}" placeholder="Pega la clave aquí"></div></div>
@@ -932,11 +1132,20 @@ function renderSettings(){
   <p><button class="btn primary" id="saveSet">Guardar ajustes</button></p>
   </div>`;
   const num = (sel, def) => { const v = Number($(sel).value); return v > 0 ? v : def; };
+  const se = $('#saveEquipo'); if (se) se.onclick = async () => {
+    const lista = $('#aEquipo').value.split(/[\s,;]+/);
+    const yo = String(Store.user.email || '').toLowerCase();
+    if (!lista.map(x => x.trim().toLowerCase()).includes(yo)) return toast('Tu propio correo tiene que seguir en la lista.');
+    try{ Store.equipo.miembros = await guardarMiembros(db, Store.equipo.id, lista); $('#aEquipo').value = Store.equipo.miembros.join('\n'); toast('Equipo guardado'); }
+    catch(e){ toast('No se ha podido guardar el equipo: ' + (e.code || e.message)); }
+  };
   $('#saveSet').onclick = async () => {
     const plantillas = {}; $$('[data-tpl]').forEach(t => plantillas[t.dataset.tpl] = t.value);
     await Store.saveSettings({ ...s, tuNombre: $('#aNombre').value.trim(), sector: $('#aSector').value.trim() || 'Reformas',
       precio: num('#aPrecio', 500), cuota: num('#aCuota', 30), objetivoVentas: num('#aObj', 3), mensajesDia: num('#aMsg', 5),
-      diasSinRespuesta: num('#aDias', 7), plantillas, placesKey: $('#aKey').value.trim() });
+      diasSinRespuesta: num('#aDias', 7), plantillas, placesKey: $('#aKey').value.trim(),
+      marca: $('#aMarca').value.trim(), telefonoContacto: $('#aTelC').value.trim(), precioDiagnostico: Number($('#aPDiag').value) || 0,
+      datosPago: $('#aPago').value.trim(), condiciones: $('#aCond').value.trim() });
     toast('Ajustes guardados');
   };
   $('#resetTpl').onclick = () => {

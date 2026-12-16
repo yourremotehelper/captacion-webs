@@ -2,8 +2,12 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
-import { renderSite, SERVICIOS, ESTILOS, DATOS_VACIOS } from './plantillas.js';
-import { renderCustom, normalizar } from './motor.js';
+import { equipoDe } from './equipo.js?v=1797439634';
+let BASE = '';
+import { renderSite, SERVICIOS, ESTILOS, DATOS_VACIOS } from './plantillas.js?v=1797439637';
+import { renderCustom, normalizar } from './motor.js?v=1797439637';
+import { getDx, elegidos, texto } from './diagnostico.js?v=1797439634';
+import { detalles } from './places.js?v=1797439634';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -15,6 +19,7 @@ function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.rem
 const LOCAL = location.hash === '#local';
 let auth, db;
 if (!LOCAL){ const app = initializeApp(firebaseConfig); auth = getAuth(app); db = getFirestore(app); }
+let ajustes = {};
 let user = null, negocios = [], unsub = null, unsubPl = null, plantillas = [];
 
 const state = {
@@ -99,6 +104,11 @@ function render(){
   <section class="gen-form" aria-label="Datos de la web">
     <div class="pick"><div class="f"><label for="selNeg">Negocio del panel</label><select id="selNeg"><option value="">Web sin vincular</option>${opts}</select></div></div>
     <div class="body">
+      ${state.negocioId ? `<details open><summary>Personalizar con su diagnóstico</summary>
+        <p class="hint" style="margin:0 0 10px">Trae de su ficha de Google las fotos, las mejores reseñas, el horario y la dirección. Revisa después que las fotos sean de sus obras.</p>
+        <div class="acts" style="justify-content:flex-start;margin-bottom:12px"><button class="btn small primary" id="gTraer" type="button">Traer datos de Google</button></div>
+        <div class="fields"><div class="f full"><label for="gArr">Lo que arregla esta web</label><textarea id="gArr" rows="4" placeholder="Una línea por cada fallo arreglado">${esc((d.arreglos || []).join('\n'))}</textarea><span class="hint">Sale en el aviso de la demo como «Lo que arregla esta web». Viene de los tres fallos del diagnóstico.</span></div></div>
+      </details>` : ''}
       <details open><summary>Estilo</summary>
         <div class="estilos">${ESTILOS.map(e => `<button type="button" class="estilo" data-estilo="${e.id}" aria-pressed="${d.estilo === e.id}"><b>${e.nombre}</b><span>${esc(e.desc)}</span></button>`).join('')}</div>
         ${plantillas.length || esPropia(d) ? `<p style="font-weight:700;margin:4px 0 8px">Mis plantillas</p><div class="estilos">${plantillas.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map(p => `<button type="button" class="estilo" data-estilo="p:${p.id}" aria-pressed="${d.estilo === 'p:' + p.id}"><b>${esc(p.nombre)}</b><span>Plantilla propia</span></button>`).join('')}${esPropia(d) && !plantillaDe(d) ? `<button type="button" class="estilo" aria-pressed="true" disabled><b>${esc(d.plantillaCfg?.nombre || 'Plantilla propia')}</b><span>Ya no está en tu lista; la web conserva su diseño.</span></button>` : ''}</div>` : ''}
@@ -143,7 +153,8 @@ function render(){
           <label><input type="checkbox" id="optMapa" ${d.mostrarMapa !== false ? 'checked' : ''}> Mostrar el mapa de Google con la dirección</label>
           <label><input type="checkbox" id="optFinal" ${state.final ? 'checked' : ''}> Versión final (sin aviso de propuesta y visible en Google)</label>
         </div>
-        <div class="fields">${field('tuNombre', 'Tu nombre en el aviso de propuesta', d.tuNombre, { full: true })}</div>
+        <div class="fields">${field('tuNombre', 'Tu nombre en el aviso de propuesta', d.tuNombre, { full: true })}
+          ${state.final ? field('repoFinal', 'Repositorio de la web final', d.repoFinal || '', { ph: 'reformas-ejemplo', hint: 'Uno por cliente, para poder conectar su dominio. Si lo dejas vacío, se publica junto a las demos.' }) + field('dominio', 'Su dominio', d.dominio || '', { ph: 'www.reformasejemplo.es' }) : ''}</div>
       </details>
     </div>
     <div class="foot">
@@ -167,6 +178,22 @@ function render(){
 function bind(){
   const d = state.datos;
   $('#selNeg').onchange = e => loadNegocio(e.target.value);
+  const ga = $('#gArr'); if (ga) ga.addEventListener('input', () => { d.arreglos = ga.value.split('\n').map(x => x.trim()).filter(Boolean); refreshPreview(); });
+  const gt = $('#gTraer'); if (gt) gt.onclick = async () => {
+    const n = negocios.find(x => x.id === state.negocioId); if (!n) return;
+    gt.disabled = true; gt.textContent = 'Buscando en Google…';
+    try{
+      const g = await detalles(ajustes.placesKey, { ...n, nombre: d.nombre || n.nombre, ciudad: d.ciudad || n.ciudad });
+      const ya = new Set(d.fotos.map(f => f.src));
+      g.fotos.forEach(f => { if (!ya.has(f.src)) d.fotos.push({ src: f.src, pie: '' }); });
+      if (!(d.resenas || []).some(r => r && r.texto)) d.resenas = g.resenas;
+      if (!d.horario) d.horario = g.horario;
+      if (!d.direccion) d.direccion = g.direccion;
+      if (g.valoracion) d.valoracion = String(g.valoracion).replace('.', ',');
+      if (g.numResenas) d.numResenas = String(g.numResenas);
+      render(); toast(`Traídas ${g.fotos.length} fotos y ${g.resenas.length} reseñas de su ficha.`);
+    }catch(e){ toast(e.message); gt.disabled = false; gt.textContent = 'Traer datos de Google'; }
+  };
   $$('.estilo[data-estilo]').forEach(b => b.onclick = () => {
     d.estilo = b.dataset.estilo;
     const p = plantillaDe(d);
@@ -244,7 +271,7 @@ async function saveToNegocio(extra = {}){
   const locales = state.datos.fotos.filter(f => f.src.startsWith('data:')).length;
   const it = { ...n, sitio: JSON.parse(JSON.stringify(sinFotosLocales(state.datos))), sitioFinal: state.final, actualizado: Date.now(), ...extra };
   if (LOCAL){ const all = JSON.parse(localStorage.getItem('cw-items') || '[]').map(x => x.id === it.id ? it : x); localStorage.setItem('cw-items', JSON.stringify(all)); negocios = all; }
-  else{ try{ await setDoc(doc(db, `usuarios/${user.uid}/negocios`, it.id), JSON.parse(JSON.stringify(it))); }catch(e){ return toast('No se ha podido guardar: ' + (e.code || e.message)); } }
+  else{ try{ await setDoc(doc(db, `${BASE}/negocios`, it.id), JSON.parse(JSON.stringify(it))); }catch(e){ return toast('No se ha podido guardar: ' + (e.code || e.message)); } }
   toast(locales && !extra.demoUrl ? `Guardado. Las ${locales} fotos subidas desde tu equipo se guardan al publicar.` : 'Guardado en la ficha');
 }
 
@@ -280,6 +307,9 @@ async function publish(){
   const btn = $('#pubBtn'); btn.disabled = true; btn.textContent = 'Publicando…';
   try{
     const d = state.datos;
+    const propio = state.final && (d.repoFinal || '').trim();
+    const dest = propio ? { ...c, repo: d.repoFinal.trim() } : c;
+    const pre = propio ? '' : `${slug}/`;
     // 1. Fotos subidas desde el equipo: se suben como archivos
     let n = 0;
     for (let i = 0; i < d.fotos.length; i++){
@@ -287,14 +317,18 @@ async function publish(){
       if (!f.src.startsWith('data:')) continue;
       n++; btn.textContent = `Subiendo foto ${n}…`;
       const name = `img/${Date.now().toString(36)}-${i + 1}.jpg`;
-      await ghPut(c, `${slug}/${name}`, f.src.split(',')[1], `Foto de ${d.nombre}`);
-      f.src = pagesUrl(c, `${slug}/${name}`);
+      await ghPut(dest, `${pre}${name}`, f.src.split(',')[1], `Foto de ${d.nombre}`);
+      f.src = propio && d.dominio ? `https://${d.dominio.replace(/^https?:\/\//, '').replace(/\/$/, '')}/${name}` : pagesUrl(dest, `${pre}${name}`);
     }
     // 2. La página
     btn.textContent = 'Subiendo la web…';
     const html = renderWeb(datosParaRender(), { demo: !state.final });
-    await ghPut(c, `${slug}/index.html`, b64(html), `${state.final ? 'Web' : 'Demo'} de ${d.nombre}`);
-    state.publicado = pagesUrl(c, `${slug}/`);
+    await ghPut(dest, `${pre}index.html`, b64(html), `${state.final ? 'Web' : 'Demo'} de ${d.nombre}`);
+    if (propio && d.dominio){
+      const dom = d.dominio.replace(/^https?:\/\//, '').replace(/\/$/, '');
+      await ghPut(dest, 'CNAME', b64(dom + '\n'), `Dominio ${dom}`);
+      state.publicado = `https://${dom}/`;
+    } else state.publicado = pagesUrl(dest, pre);
     // 3. Guardar en la ficha del panel
     if (state.negocioId){
       const neg = negocios.find(x => x.id === state.negocioId);
@@ -314,12 +348,22 @@ function loadNegocio(id){
   const n = negocios.find(x => x.id === id);
   const url = new URL(location.href); if (id) url.searchParams.set('negocio', id); else url.searchParams.delete('negocio'); history.replaceState(null, '', url);
   if (!n){ state.datos = structuredClone(DATOS_VACIOS); render(); return; }
-  if (n.sitio){ state.datos = { ...structuredClone(DATOS_VACIOS), ...structuredClone(n.sitio) }; state.final = !!n.sitioFinal; state.publicado = n.demoUrl || ''; }
+  const dx = n.dx ? getDx(n) : null;
+  const arreglos = dx ? elegidos(dx).map(f => texto(dx, f, 'cura')) : [];
+  if (n.sitio){ state.datos = { ...structuredClone(DATOS_VACIOS), ...structuredClone(n.sitio) }; if (!state.datos.arreglos?.length) state.datos.arreglos = arreglos; state.final = !!n.sitioFinal; state.publicado = n.demoUrl || ''; }
   else{
     const m = String(n.valoracion || '').match(/(\d+[.,]?\d*)\D+(\d+)/);
     state.datos = { ...structuredClone(DATOS_VACIOS), nombre: n.nombre || '', ciudad: n.ciudad || '', telefono: n.telefono || '', email: n.email || '',
-      valoracion: m ? m[1] : '', numResenas: m ? m[2] : '', estilo: state.datos.estilo };
+      valoracion: m ? m[1] : '', numResenas: m ? m[2] : '', estilo: state.datos.estilo, arreglos, tuNombre: ajustes.tuNombre || DATOS_VACIOS.tuNombre };
     state.final = false;
+  }
+  // Lo que el cliente mandó desde su página rellena lo que aún esté vacío
+  const mt = n.material;
+  if (mt){
+    const dd = state.datos, put = (k, v) => { if (v && !String(dd[k] || '').trim()) dd[k] = v; };
+    put('nombre', mt.nombreComercial); put('zonas', mt.zonas); put('desde', mt.desde); put('horario', mt.horario);
+    put('email', mt.email); put('whatsapp', mt.whatsapp); put('intro', mt.diferencia); put('serviciosExtra', mt.servicios);
+    if (mt.dominio === 'tengo' || mt.dominioNombre) put('dominio', mt.dominioNombre);
   }
   render();
 }
@@ -329,7 +373,7 @@ function renderLogin(msg){
   $('#app').innerHTML = `<div class="login"><h1>Generador de webs</h1><p>Entra con la misma cuenta de Google que usas en el panel.</p>${msg ? `<p class="err">${esc(msg)}</p>` : ''}<button class="btn primary" id="loginBtn">Entrar con Google</button></div>`;
   $('#loginBtn').onclick = async () => { try{ await signInWithPopup(auth, new GoogleAuthProvider()); }catch(e){ renderLogin('No se pudo iniciar sesión.'); } };
 }
-function onUser(u){
+async function onUser(u){
   user = u;
   if (!u){ unsub && unsub(); unsubPl && unsubPl(); document.body.classList.add('auth-out'); $('#userBox').innerHTML = ''; return renderLogin(); }
   document.body.classList.remove('auth-out');
@@ -337,13 +381,15 @@ function onUser(u){
   const lo = $('#logoutBtn'); if (lo) lo.onclick = () => signOut(auth);
   let first = true;
   const ready = () => { if (first){ first = false; if (state.negocioId) loadNegocio(state.negocioId); else render(); } else { const sel = $('#selNeg'); if (sel && document.activeElement !== sel) { const v = sel.value; sel.innerHTML = '<option value="">Web sin vincular</option>' + negocios.slice().sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es')).map(n => `<option value="${n.id}">${esc(n.nombre)}${n.ciudad ? ' · ' + esc(n.ciudad) : ''}</option>`).join(''); sel.value = v; } } };
-  if (LOCAL){ negocios = JSON.parse(localStorage.getItem('cw-items') || '[]'); plantillas = JSON.parse(localStorage.getItem('cw-plantillas') || '[]'); ready(); return; }
+  if (LOCAL){ try{ ajustes = JSON.parse(localStorage.getItem('cw-settings') || '{}'); }catch(e){} negocios = JSON.parse(localStorage.getItem('cw-items') || '[]'); plantillas = JSON.parse(localStorage.getItem('cw-plantillas') || '[]'); ready(); return; }
+  try{ BASE = (await equipoDe(db, u)).base; }catch(e){ return renderLogin('Esta cuenta no tiene acceso.'); }
   unsubPl && unsubPl();
-  unsubPl = onSnapshot(doc(db, `usuarios/${u.uid}/ajustes/plantillas`), snap => {
+  onSnapshot(doc(db, `${BASE}/ajustes/general`), snap => { ajustes = snap.exists() ? snap.data() : {}; }, () => {});
+  unsubPl = onSnapshot(doc(db, `${BASE}/ajustes/plantillas`), snap => {
     plantillas = snap.exists() ? (snap.data().lista || []) : [];
     if (!first && !document.activeElement?.matches('input,textarea,select')) render();
   }, () => {});
-  unsub = onSnapshot(collection(db, `usuarios/${u.uid}/negocios`), snap => { negocios = snap.docs.map(x => x.data()); ready(); },
+  unsub = onSnapshot(collection(db, `${BASE}/negocios`), snap => { negocios = snap.docs.map(x => x.data()); ready(); },
     err => renderLogin(err.code === 'permission-denied' ? 'Esta cuenta no tiene acceso.' : 'No se han podido leer los negocios.'));
 }
 $('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') closeDialog(); });

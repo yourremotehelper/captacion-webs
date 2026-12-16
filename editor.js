@@ -2,8 +2,10 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
-import { DATOS_VACIOS } from './plantillas.js';
-import { renderCustom, PRESETS, PLANTILLA_BASE, FUENTES, OPCIONES, pesosFuente, normalizar, avisosColor } from './motor.js';
+import { equipoDe } from './equipo.js?v=1797439634';
+let BASE = '';
+import { DATOS_VACIOS } from './plantillas.js?v=1797439637';
+import { renderCustom, PRESETS, PLANTILLA_BASE, FUENTES, OPCIONES, pesosFuente, normalizar, avisosColor } from './motor.js?v=1797439637';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -44,7 +46,7 @@ function datosEjemplo(){
 const LS = 'cw-plantillas';
 async function guardarLista(lista){
   if (LOCAL){ localStorage.setItem(LS, JSON.stringify(lista)); state.lista = lista; return; }
-  await setDoc(doc(db, `usuarios/${user.uid}/ajustes/plantillas`), { lista, actualizado: new Date().toISOString() });
+  await setDoc(doc(db, `${BASE}/ajustes/plantillas`), { lista, actualizado: new Date().toISOString() });
 }
 async function guardar(){
   const nombre = state.cfg.nombre.trim();
@@ -279,7 +281,7 @@ function renderLogin(msg){
   $('#app').innerHTML = `<div class="login"><h1>Editor de plantillas</h1><p>Entra con la misma cuenta de Google que usas en el panel.</p>${msg ? `<p class="err">${esc(msg)}</p>` : ''}<button class="btn primary" id="loginBtn">Entrar con Google</button></div>`;
   $('#loginBtn').onclick = async () => { try{ await signInWithPopup(auth, new GoogleAuthProvider()); }catch(e){ renderLogin('No se pudo iniciar sesión.'); } };
 }
-function onUser(u){
+async function onUser(u){
   user = u;
   if (!u){ unsubs.forEach(f => f()); unsubs = []; document.body.classList.add('auth-out'); $('#userBox').innerHTML = ''; return renderLogin(); }
   document.body.classList.remove('auth-out');
@@ -307,8 +309,9 @@ function onUser(u){
     state.lista = JSON.parse(localStorage.getItem(LS) || '[]');
     listo = { lista: true, negocios: true }; arrancar(); return;
   }
+  try{ BASE = (await equipoDe(db, u)).base; }catch(e){ return renderLogin('Esta cuenta no tiene acceso.'); }
   const fallo = err => renderLogin(err.code === 'permission-denied' ? 'Esta cuenta no tiene acceso.' : 'No se han podido leer los datos.');
-  unsubs.push(onSnapshot(doc(db, `usuarios/${u.uid}/ajustes/plantillas`), snap => { state.lista = snap.exists() ? (snap.data().lista || []) : []; listo.lista = true; arrancar(); }, fallo));
-  unsubs.push(onSnapshot(collection(db, `usuarios/${u.uid}/negocios`), snap => { negocios = snap.docs.map(x => x.data()); listo.negocios = true; arrancar(); }, fallo));
+  unsubs.push(onSnapshot(doc(db, `${BASE}/ajustes/plantillas`), snap => { state.lista = snap.exists() ? (snap.data().lista || []) : []; listo.lista = true; arrancar(); }, fallo));
+  unsubs.push(onSnapshot(collection(db, `${BASE}/negocios`), snap => { negocios = snap.docs.map(x => x.data()); listo.negocios = true; arrancar(); }, fallo));
 }
 if (LOCAL) onUser({ uid: 'local', email: 'Modo local (prueba)' }); else onAuthStateChanged(auth, onUser);
