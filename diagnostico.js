@@ -131,7 +131,7 @@ const lista = arr => { const a = arr.filter(Boolean); return a.length < 2 ? (a[0
 export function rellenar(t, dx){
   const vars = {
     '{comp}': lista(dx.comp.slice(0, 2)), '{comp1}': dx.comp[0] || '[competidor]',
-    '{compTiene}': dx.compTiene || 'web con fotos de sus obras y presupuesto online', '{busqueda}': dx.busqueda,
+    '{compTiene}': dx.compTiene || 'su propia web', '{busqueda}': dx.busqueda,
     '{redes}': dx.redes || 'Instagram', '{faltan}': dx.faltan || 'el horario ni fotos de vuestras obras',
     '{seg}': dx.seg || '[X]', '{resenas}': dx.resenas || 'muchas'
   };

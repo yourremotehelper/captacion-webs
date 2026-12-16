@@ -2,7 +2,8 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
-import { SINTOMAS, PREGUNTAS, FALLOS, getDx, candidatos, elegidos, texto, completo, receta, recetaHTML, cuenta, tieneWeb } from './diagnostico.js?v=1797431253';
+import { buscar, autoDx, encontrar } from './places.js?v=1797433087';
+import { SINTOMAS, PREGUNTAS, FALLOS, getDx, candidatos, elegidos, texto, completo, receta, recetaHTML, cuenta, tieneWeb } from './diagnostico.js?v=1797433087';
 
 /* ---------- Constantes ---------- */
 const STAGES = [
@@ -661,7 +662,8 @@ function dxSection(it){
   return `<section class="sec dx" id="dx"><h2>Diagnóstico</h2>
     <p class="lead">Haz como si fueras un cliente, desde el móvil. Cada «No» es un fallo. Si no puedes nombrar un fallo real, todavía no le escribas.</p>
     <div class="f"><label for="dxBusq">Lo que buscaría un cliente</label><input id="dxBusq" data-dx="busqueda" value="${esc(dx.busqueda)}"></div>
-    <div class="acts dxlinks">${links}</div>
+    <div class="acts dxlinks">${Store.settings.placesKey ? '<button class="btn small primary" data-dxact="auto">Diagnóstico automático</button>' : ''}${links}</div>
+    ${dx.auto ? `<p class="hint">Rellenado automáticamente el ${fmtDay(dx.auto.fecha)}: ${dx.auto.posicion ? `sale el ${dx.auto.posicion}.º de ${dx.auto.total}` : `no sale entre los ${dx.auto.total} primeros`}. Revisa las reseñas sin responder a mano: Google no da ese dato.</p>` : ''}
     <p class="hint">No hagas clic en sus anuncios: cada clic le cuesta dinero.</p>
 
     <h3>Síntomas</h3>
@@ -669,7 +671,7 @@ function dxSection(it){
 
     <h3>Los primeros que salen</h3>
     <div class="fields">${[0,1,2].map(i => `<div class="f"><label for="dxc${i}">${i + 1}.º</label><input id="dxc${i}" data-comp="${i}" value="${esc(dx.comp[i])}" placeholder="Nombre del negocio"></div>`).join('')}
-      <div class="f" style="grid-column:1/-1"><label for="dxTiene">Qué tiene el primero que él no</label><input id="dxTiene" data-dx="compTiene" value="${esc(dx.compTiene)}" placeholder="web con fotos de sus obras y presupuesto online"></div></div>
+      <div class="f" style="grid-column:1/-1"><label for="dxTiene">Qué tiene el primero que él no</label><input id="dxTiene" data-dx="compTiene" value="${esc(dx.compTiene)}" placeholder="su propia web (o lo que hayas visto: fotos de obras, presupuesto online…)"></div></div>
 
     <h3>Las tres preguntas</h3>
     ${PREGUNTAS.map(pregunta).join('')}
@@ -734,9 +736,85 @@ function mountDx(it){
   $$('[data-dxact]', root).forEach(b => b.onclick = () => {
     save(false);
     if (b.dataset.dxact === 'msg') return openWhatsApp(it, 'diagnostico');
+    if (b.dataset.dxact === 'auto') return runAutoDx(it, b);
     openReceta(it);
   });
 }
+const busquedas = new Map();
+async function buscarCache(q, paginas = 1){
+  const k = norm(q) + '|' + paginas;
+  if (!busquedas.has(k)) busquedas.set(k, await buscar(Store.settings.placesKey, q, paginas));
+  return busquedas.get(k);
+}
+async function runAutoDx(it, btn){
+  const dx = getDx(it);
+  btn.disabled = true; btn.textContent = 'Buscando…';
+  try{
+    const lista = await buscarCache(dx.busqueda);
+    let yo = encontrar(lista, it);
+    if (!yo){
+      const propia = await buscar(Store.settings.placesKey, `${it.nombre} ${it.ciudad || ''}`.trim());
+      yo = encontrar(propia, it) || null;
+      if (yo) yo = { ...yo, pos: 99 };
+    }
+    it.dx = autoDx(dx, yo, lista);
+    if (yo && yo.pos === 99) it.dx.auto.posicion = null;
+    log(it, 'Diagnóstico automático'); Store.save(it);
+    const y = window.scrollY; $('#dx').outerHTML = dxSection(it); mountDx(it); window.scrollTo(0, y);
+    toast(yo ? 'Diagnóstico rellenado. Revísalo antes de escribirle.' : 'No he encontrado su ficha en Google: revisa el nombre o el teléfono.');
+  }catch(e){ toast(e.message); btn.disabled = false; btn.textContent = 'Diagnóstico automático'; }
+}
+
+/* ---------- Buscar negocios en Google ---------- */
+function openFind(){
+  const s = Store.settings;
+  if (!s.placesKey){ view.tab = 'settings'; view.id = null; render(); return toast('Primero pega la clave de Google en Ajustes.'); }
+  openDialog(`<div class="dlg-head"><h2>Buscar negocios</h2><p>Busca en Google como un cliente y te enseña solo los que no tienen web (o solo tienen redes), con móvil y buenas reseñas. Los que ya están en el panel no salen.</p></div>
+    <div class="dlg-body">
+      <div class="fields">
+        <div class="f"><label for="bqSector">Qué busca el cliente</label><input id="bqSector" value="${esc(s.sector.toLowerCase())}"></div>
+        <div class="f"><label for="bqCiudad">Ciudad</label><input id="bqCiudad" placeholder="Huelva"></div>
+        <div class="f"><label for="bqMin">Valoración mínima</label><input id="bqMin" type="number" step="0.1" min="0" max="5" value="4.3"></div>
+        <div class="f"><label for="bqRes">Reseñas mínimas</label><input id="bqRes" type="number" min="0" value="3"></div>
+      </div>
+      <p class="hint" style="margin-top:10px">Cada búsqueda revisa los 60 primeros resultados de Google. Fuera quedan cadenas, negocios cerrados y los que no tienen móvil.</p>
+      <div id="bqOut"></div>
+    </div>
+    <div class="dlg-foot"><button class="btn" data-close>Cerrar</button><span class="acts"><button class="btn" id="bqGo">Buscar</button><button class="btn primary" id="bqAdd" disabled>Añadir</button></span></div>`, d => {
+    let lista = [], cands = [], q = '';
+    const go = async () => {
+      const ciudad = $('#bqCiudad', d).value.trim(); if (!ciudad) return toast('Escribe la ciudad.');
+      q = `${$('#bqSector', d).value.trim()} en ${ciudad}`;
+      $('#bqGo', d).disabled = true; $('#bqOut', d).innerHTML = '<p class="hint" style="margin-top:14px">Buscando en Google…</p>';
+      try{ lista = await buscarCache(q, 3); }catch(e){ $('#bqOut', d).innerHTML = `<div class="dup">${esc(e.message)}</div>`; $('#bqGo', d).disabled = false; return; }
+      $('#bqGo', d).disabled = false;
+      const min = Number($('#bqMin', d).value) || 0, minRes = Number($('#bqRes', d).value) || 0;
+      cands = lista.filter(x => x.activo && !x.webReal && x.movil && x.valoracion >= min && x.resenas >= minRes && !findDuplicate({ telefono: x.telefono, nombre: x.nombre, ciudad: x.ciudad || ciudad }));
+      const conWeb = lista.filter(x => x.webReal).length;
+      $('#bqOut', d).innerHTML = `<p style="margin:14px 0 8px"><b>${cands.length} sin web</b> de ${lista.length} resultados (${conWeb} tienen web).</p>
+        ${cands.length ? `<div class="bqlist">${cands.map((x, i) => `<label class="bqrow"><input type="checkbox" data-i="${i}" checked><span><b>${esc(x.nombre)}</b><small>${x.pos}.º · ${String(x.valoracion).replace('.', ',')} ★ · ${x.resenas} reseñas · ${esc(x.telefono)}${x.redes ? ' · solo redes' : ''}</small></span></label>`).join('')}</div>` : ''}`;
+      const upd = () => { const n = $$('[data-i]:checked', d).length; $('#bqAdd', d).disabled = !n; $('#bqAdd', d).textContent = n ? `Añadir ${n}` : 'Añadir'; };
+      $$('[data-i]', d).forEach(c => c.onchange = upd); upd();
+    };
+    $('#bqGo', d).onclick = go;
+    $('#bqCiudad', d).onkeydown = e => { if (e.key === 'Enter') go(); };
+    $('#bqAdd', d).onclick = async () => {
+      const ciudad = $('#bqCiudad', d).value.trim();
+      const elegidos = $$('[data-i]:checked', d).map(c => cands[Number(c.dataset.i)]);
+      for (const x of elegidos){
+        const it = newItem({ nombre: x.nombre, telefono: x.telefono, ciudad: x.ciudad || ciudad, provincia: PROVINCIAS.find(p => norm(p) === norm(ciudad)) || '',
+          maps: x.maps, web: x.redes ? x.web : '', webEstado: 'sin', valoracion: `${String(x.valoracion).replace('.', ',')} · ${x.resenas} reseñas`,
+          notas: `Encontrado en Google buscando "${q}" (puesto ${x.pos}).` });
+        log(it, 'Negocio añadido desde la búsqueda de Google');
+        it.dx = autoDx({ ...getDx(it), busqueda: q }, x, lista);
+        log(it, 'Diagnóstico automático');
+        await Store.save(it);
+      }
+      closeDialog(); render(); toast(`${elegidos.length} negocios añadidos, con el diagnóstico ya rellenado`);
+    };
+  });
+}
+
 function openReceta(it){
   const dx = getDx(it), s = Store.settings;
   if (!completo(dx)) return toast('Primero haz el diagnóstico.');
@@ -839,6 +917,11 @@ function renderSettings(){
     <div class="f"><label for="aMsg">Mensajes iniciales al día</label><input id="aMsg" type="number" min="1" value="${s.mensajesDia}"></div>
     <div class="f"><label for="aDias">Días sin respuesta para descartar</label><input id="aDias" type="number" min="1" value="${s.diasSinRespuesta}"></div>
   </div></section>
+  <section class="sec"><h2>Google (búsqueda y diagnóstico automático)</h2>
+    <p class="lead">Pega aquí la clave de la Places API (New). Solo funciona desde esta web.</p>
+    <div class="fields"><div class="f" style="grid-column:1/-1"><label for="aKey">Clave de Google</label><input id="aKey" type="password" autocomplete="off" value="${esc(s.placesKey || '')}" placeholder="Pega la clave aquí"></div></div>
+    <p class="hint" style="margin-top:8px">${s.placesKey ? 'Clave guardada.' : 'Sin clave: la búsqueda y el diagnóstico automático no funcionarán.'}</p>
+  </section>
   <section class="sec"><h2>Plantillas de WhatsApp</h2>
     <p class="lead">Puedes usar estos huecos, que se rellenan solos con los datos de cada negocio:</p>
     <div class="ph">${PLACEHOLDERS.map(p => `<code>${p}</code>`).join('')}</div>
@@ -853,7 +936,7 @@ function renderSettings(){
     const plantillas = {}; $$('[data-tpl]').forEach(t => plantillas[t.dataset.tpl] = t.value);
     await Store.saveSettings({ ...s, tuNombre: $('#aNombre').value.trim(), sector: $('#aSector').value.trim() || 'Reformas',
       precio: num('#aPrecio', 500), cuota: num('#aCuota', 30), objetivoVentas: num('#aObj', 3), mensajesDia: num('#aMsg', 5),
-      diasSinRespuesta: num('#aDias', 7), plantillas });
+      diasSinRespuesta: num('#aDias', 7), plantillas, placesKey: $('#aKey').value.trim() });
     toast('Ajustes guardados');
   };
   $('#resetTpl').onclick = () => {
@@ -889,6 +972,7 @@ function onUser(user){
 /* ---------- Arranque ---------- */
 $('#newBtn').onclick = openNew;
 $('#importBtn').onclick = openImport;
+$('#findBtn').onclick = openFind;
 $('#homeBtn').onclick = () => { view.tab = 'board'; view.id = null; render(); };
 $$('.tabs button').forEach(b => b.onclick = () => { view.tab = b.dataset.tab; view.id = null; render(); });
 $('#search').oninput = e => { view.q = e.target.value; renderBoard(); };

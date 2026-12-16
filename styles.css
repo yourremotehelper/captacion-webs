@@ -389,3 +389,7 @@ a.btn{text-decoration:none;color:inherit}
 .dxwrap{margin-bottom:20px}.dxwrap>summary{cursor:pointer;font-weight:600;color:var(--ink-2);padding:6px 0 10px}
 @media (max-width:560px){.dxrow{flex-wrap:wrap}.dxrow.sub{padding-left:0}}
 .dxfallo textarea{min-height:0;height:auto}
+.bqlist{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.bqrow{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.bqrow:last-child{border-bottom:0}.bqrow input{margin-top:3px;width:16px;height:16px;accent-color:var(--brand)}
+.bqrow b{display:block;font-size:14px}.bqrow small{color:var(--ink-2);font-size:12.5px}
