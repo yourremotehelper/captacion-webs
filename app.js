@@ -780,7 +780,7 @@ function openFind(){
       <p class="hint" style="margin-top:10px">Cada búsqueda revisa los 60 primeros resultados de Google. Fuera quedan cadenas, negocios cerrados y los que no tienen móvil.</p>
       <div id="bqOut"></div>
     </div>
-    <div class="dlg-foot"><button class="btn" data-close>Cerrar</button><span class="acts"><button class="btn" id="bqGo">Buscar</button><button class="btn primary" id="bqAdd" disabled>Añadir</button></span></div>`, d => {
+    <div class="dlg-foot"><button class="btn" data-close>Cerrar</button><span class="acts"><button class="btn primary" id="bqGo">Buscar</button><button class="btn" id="bqAdd" disabled>Añadir</button></span></div>`, d => {
     let lista = [], cands = [], q = '';
     const go = async () => {
       const ciudad = $('#bqCiudad', d).value.trim(); if (!ciudad) return toast('Escribe la ciudad.');
@@ -793,11 +793,11 @@ function openFind(){
       const conWeb = lista.filter(x => x.webReal).length;
       $('#bqOut', d).innerHTML = `<p style="margin:14px 0 8px"><b>${cands.length} sin web</b> de ${lista.length} resultados (${conWeb} tienen web).</p>
         ${cands.length ? `<div class="bqlist">${cands.map((x, i) => `<label class="bqrow"><input type="checkbox" data-i="${i}" checked><span><b>${esc(x.nombre)}</b><small>${x.pos}.º · ${String(x.valoracion).replace('.', ',')} ★ · ${x.resenas} reseñas · ${esc(x.telefono)}${x.redes ? ' · solo redes' : ''}</small></span></label>`).join('')}</div>` : ''}`;
-      const upd = () => { const n = $$('[data-i]:checked', d).length; $('#bqAdd', d).disabled = !n; $('#bqAdd', d).textContent = n ? `Añadir ${n}` : 'Añadir'; };
+      const upd = () => { const n = $$('[data-i]:checked', d).length; $('#bqAdd', d).disabled = !n; $('#bqAdd', d).textContent = n ? `Añadir ${n}` : 'Añadir'; $('#bqAdd', d).classList.toggle('primary', !!n); $('#bqGo', d).classList.toggle('primary', !n); };
       $$('[data-i]', d).forEach(c => c.onchange = upd); upd();
     };
     $('#bqGo', d).onclick = go;
-    $('#bqCiudad', d).onkeydown = e => { if (e.key === 'Enter') go(); };
+    $$('input', d).forEach(i => i.onkeydown = e => { if (e.key === 'Enter') go(); });
     $('#bqAdd', d).onclick = async () => {
       const ciudad = $('#bqCiudad', d).value.trim();
       const elegidos = $$('[data-i]:checked', d).map(c => cands[Number(c.dataset.i)]);
