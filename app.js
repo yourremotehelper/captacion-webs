@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
-import { SINTOMAS, PREGUNTAS, FALLOS, getDx, candidatos, elegidos, texto, completo, receta, recetaHTML, cuenta, tieneWeb } from './diagnostico.js';
+import { SINTOMAS, PREGUNTAS, FALLOS, getDx, candidatos, elegidos, texto, completo, receta, recetaHTML, cuenta, tieneWeb } from './diagnostico.js?v=1797431253';
 
 /* ---------- Constantes ---------- */
 const STAGES = [
